@@ -182,15 +182,17 @@ p{margin:0}
 <div class="over" id="wait" hidden><div><div class="spin"></div><p id="wait-t"></p><button class="btn" id="wait-x" style="margin-top:18px">Abbrechen</button></div></div>
 
 <style>
-#einst{background:var(--ground);display:grid;grid-template-rows:auto minmax(170px,32vh) minmax(0,1fr);gap:12px}
-#try{width:100%;height:100%;border-radius:8px;touch-action:none;display:block}
+#einst{background:var(--ground);display:grid;grid-template-rows:auto minmax(0,1fr) 46%;gap:12px}
+#try-box{position:relative;overflow:hidden;border-radius:8px;background:#150c18}
+#try{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #o-form{display:grid;gap:16px;align-content:start;padding-bottom:12px}
-#steer{display:grid;gap:8px}#steer .pickbox{padding:9px 12px}
+#steer{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#steer .pickbox{padding:8px 4px;text-align:center}
+#steer-info{color:var(--dim);font-size:15px;margin-top:-6px}
 #sliders{display:grid;gap:6px}
 .sl{display:grid;grid-template-columns:1fr auto;align-items:baseline;font-weight:700}
 .sl output{color:var(--gold);font-weight:700}
 input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:var(--glut);touch-action:pan-y}
-@media (orientation:landscape) and (max-height:560px){#einst{grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.15fr)}#einst .top{grid-column:1/-1}}
+@media (orientation:landscape) and (max-height:560px){#einst{grid-template:auto minmax(0,1fr)/minmax(0,1.15fr) minmax(0,1fr)}#einst .top{grid-column:1/-1}#try-box{grid-column:1;grid-row:2}#o-form{grid-column:2;grid-row:2}}
 #edit{position:fixed;inset:0;background:#241828;touch-action:none;overflow:hidden}
 #e-bar{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(280px,64vw);display:grid;gap:8px;text-align:center}
 #e-bar .btn{min-height:44px;font-size:15px;padding:0 6px}
@@ -206,14 +208,14 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
 </style>
 <section class="screen" id="einst" hidden>
   <div class="top"><button class="back" id="einst-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>Steuerung</h2></div>
-  <canvas id="try" aria-label="Probierfeld"></canvas>
   <div class="scroll" id="o-form">
-    <div id="steer"></div>
-    <button class="btn hot" id="o-edit">Knöpfe verschieben</button>
+    <div id="steer"></div><p id="steer-info"></p>
     <div id="sliders"></div>
     <div id="o-follow"><div class="lab">Mitte des Rings</div><div class="seg"><button data-v="1">Wo der Daumen aufsetzt</button><button data-v="0">Bleibt fest</button></div></div>
+    <button class="btn hot" id="o-edit">Knöpfe verschieben</button>
     <button class="btn" id="o-std">Regler zurücksetzen</button>
   </div>
+  <div id="try-box"><canvas id="try" aria-label="Probierfeld"></canvas></div>
 </section>
 <div id="edit" hidden><div id="e-div"></div>
   <div id="e-bar"><span id="e-name"></span><span id="e-warn"></span><input type="range" id="e-size" aria-label="Größe"><div class="two"><button class="btn" id="e-flip">Seiten tauschen</button><button class="btn" id="e-std">Zurücksetzen</button></div><button class="btn hot" id="e-ok">Fertig</button></div>
@@ -221,13 +223,13 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=3"></script>
-<script src="world.js?v=3"></script>
-<script src="sim.js?v=3"></script>
-<script src="audio.js?v=3"></script>
-<script src="render.js?v=3"></script>
-<script src="controls.js?v=3"></script>
-<script src="net.js?v=3"></script>
-<script src="main.js?v=3"></script>
+<script src="data.js?v=4"></script>
+<script src="world.js?v=4"></script>
+<script src="sim.js?v=4"></script>
+<script src="audio.js?v=4"></script>
+<script src="render.js?v=4"></script>
+<script src="controls.js?v=4"></script>
+<script src="net.js?v=4"></script>
+<script src="main.js?v=4"></script>
 </body>
 </html>

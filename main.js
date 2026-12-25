@@ -214,9 +214,10 @@
 
   /* ---------- Einstellungen ---------- */
   const tryout = new Tryout($('try'), opt, () => my.ship), saveOpt = () => { store.set('opt', opt); store.set('lay', lay); };
-  boxes($('steer'), STEER, m => `${m.name}<small>${m.info}</small>`, id => { opt.mode = id; tryout.st.up(); drawOpt(); });
+  boxes($('steer'), STEER, m => m.name, id => { opt.mode = id; tryout.st.up(); drawOpt(); });
   function drawOpt() {
     for (const b of $('steer').children) pressed(b, b.dataset.id === opt.mode);
+    $('steer-info').textContent = byId(STEER, opt.mode).info + '.';
     const f = $('sliders'); f.innerHTML = '';
     for (const [k, name, a, b, st, unit, only] of SLIDERS) {
       if (only && only !== opt.mode) continue; const max = k === 'turn' && opt.mode !== 'klassisch' ? 100 : b;

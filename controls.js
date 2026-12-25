@@ -176,12 +176,15 @@ class Tryout {
   tick(dt, big) {
     const cv = this.cv, c = this.c, w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!w || !h) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-    const R = this.opt.size * (big ? 1.3 : 1), s = this.s, id = this.ship(); this.st.set({ x: Math.max(R + 12, Math.min(w * 0.3, 150)), y: h - Math.min(R + 12, h * 0.5) }, R); s.t = byId(SHIPS, id);
+    const R = this.opt.size * (big ? 1.3 : 1), s = this.s, id = this.ship(); 
+    /* Schiff und Steuerkreis bekommen getrennte Flächen: übereinander, bei wenig Höhe nebeneinander */
+    const beside = h - 2 * R - 44 < 110, bx = 2 * R + 28, F = this.sky = beside ? { x: Math.min(bx, w - 90), y: 0, w: Math.max(90, w - bx), h } : { x: 0, y: 0, w, h: h - 2 * R - 44 };
+    this.st.set({ x: beside ? R + 14 : Math.max(R + 14, Math.min(w * 0.3, 150)), y: h - R - 14 }, R); s.t = byId(SHIPS, id);
     this.acc = Math.min(this.acc + dt, 0.1);
-    while (this.acc >= DT) { this.acc -= DT; Game.prototype.move.call(this.g, s, this.st.read()); s.x = (s.x + w) % w; s.y = (s.y + h) % h; if (s.th) this.tail.push([s.x - Math.cos(s.a) * 13, s.y - Math.sin(s.a) * 13, 1]); }
-    c.setTransform(d, 0, 0, d, 0, 0); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150c18'); g.addColorStop(1, '#43222c'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    while (this.acc >= DT) { this.acc -= DT; Game.prototype.move.call(this.g, s, this.st.read()); s.x = (s.x % F.w + F.w) % F.w; s.y = (s.y % F.h + F.h) % F.h; if (s.th) this.tail.push([s.x - Math.cos(s.a) * 13, s.y - Math.sin(s.a) * 13, 1]); }
+    c.setTransform(d, 0, 0, d, 0, 0); const g = c.createLinearGradient(0, 0, 0, F.h); g.addColorStop(0, '#150c18'); g.addColorStop(1, '#43222c'); c.fillStyle = '#2c1e30'; c.fillRect(0, 0, w, h); c.save(); c.beginPath(); c.rect(F.x, F.y, F.w, F.h); c.clip(); c.fillStyle = g; c.fillRect(F.x, F.y, F.w, F.h); c.translate(F.x, F.y);
     c.globalCompositeOperation = 'lighter'; for (const p of this.tail) { c.globalAlpha = p[2]; dot(c, '#ff7a2b', p[0], p[1], 7 * p[2] + 2); p[2] -= dt * 2.6; } this.tail = this.tail.filter(p => p[2] > 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.drawImage(shipSprite(id, COLORS[0]), -26, -26, 52, 52); c.restore();
+    c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.drawImage(shipSprite(id, COLORS[0]), -26, -26, 52, 52); c.restore(); c.restore();
     drawStick(c, this.st, this.opt.alpha / 100, true, 0, w);
   }
 }
