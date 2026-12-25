@@ -17,11 +17,14 @@ class Net {
     p.on('open', () => this.on('raum', code));
     p.on('connection', c => {
       if (c.label === 'ctl') {
-        c.on('open', () => {
-          if (this.c && this.up && Date.now() - this.seen < 4500) { c.send({ k: 'voll' }); setTimeout(() => c.close(), 600); return; }
+        this.on('stufe', 'Gerät gefunden, baue die Direktverbindung auf …'); this.watch(c);
+        const open = () => {
+          if (c.tgOpen) return; c.tgOpen = true;
+          if (this.c && this.up && c.peer !== this.guest && Date.now() - this.seen < 4500) { c.send({ k: 'voll' }); setTimeout(() => c.close(), 600); return; }
           this.c = c; this.guest = c.peer; this.live();
-        });
-        c.on('data', m => { if (c === this.c) this.got(m); });
+        };
+        c.on('open', open);
+        c.on('data', m => { open(); if (c === this.c) this.got(m); });
         c.on('close', () => { if (c === this.c) this.lost(); });
       } else { c.on('open', () => { if (!this.guest || c.peer === this.guest || !this.up) this.r = c; }); c.on('data', m => { if (c.peer === this.guest) this.got(m); }); }
     });
@@ -38,20 +41,34 @@ class Net {
   dial() {
     if (this.dead || this.up) return;
     clearTimeout(this.dt); this.tries++;
+    for (const o of [this.c, this.r]) try { o && o.close(); } catch (e) {}
+    this.c = this.r = null; this.on('stufe', this.tries > 1 ? 'Neuer Versuch (' + this.tries + ') …' : 'Suche das Spiel …');
     const c = this.c = this.peer.connect(PRE + this.code, { label: 'ctl', reliable: true, serialization: 'json' });
     const r = this.r = this.peer.connect(PRE + this.code, { label: 'rt', reliable: false, serialization: 'json' });
     if (!c) { this.retry(); return; }
+    this.watch(c);
     c.on('open', () => { if (c === this.c) this.live(); });
-    c.on('data', m => { if (c === this.c) this.got(m); });
+    c.on('data', m => { if (c === this.c) { if (!this.up) this.live(); this.got(m); } });
     c.on('close', () => { if (c === this.c) this.lost(); });
     r.on('data', m => { if (r === this.r) this.got(m); });
-    this.dt = setTimeout(() => { if (!this.up) this.retry(); }, 9000);
+    this.dt = setTimeout(() => { if (!this.up) this.retry(); }, 12000);
   }
 
   retry() {
     if (this.dead) return;
-    if (this.was ? this.tries > 14 : this.tries >= 2) { this.on('fehler', this.was ? 'Die Verbindung ließ sich nicht wiederherstellen.' : 'Kein Kontakt zum anderen Gerät. Am zuverlässigsten klappt es, wenn beide im selben WLAN sind.'); return; }
+    if (this.was ? this.tries > 14 : this.tries >= 3) { const d = this.diag; this.on('fehler', (this.was ? 'Die Verbindung ließ sich nicht wiederherstellen.' : 'Kein Kontakt zum anderen Gerät. Am zuverlässigsten klappt es, wenn beide im selben WLAN sind, ohne VPN und Privat-Relay.') + (d ? ' [Technik: ' + d + ']' : '')); return; }
     this.dt = setTimeout(() => { if (this.peer.disconnected && !this.peer.destroyed) this.peer.reconnect(); setTimeout(() => this.dial(), 500); }, 1500);
+  }
+
+  /* Merkt sich, wie weit der Verbindungsaufbau kam: Wege dieses und des anderen Geräts */
+  watch(c) {
+    const iv = setInterval(async () => {
+      const pc = c.peerConnection; if (this.dead || this.up || !pc || pc.signalingState === 'closed') { clearInterval(iv); return; }
+      try {
+        const l = new Set(), r = new Set(); (await pc.getStats()).forEach(s => { if (s.type === 'local-candidate') l.add(s.candidateType); if (s.type === 'remote-candidate') r.add(s.candidateType); });
+        if (this.dead || this.up) return; this.diag = pc.iceConnectionState + ', hier ' + ([...l].join('/') || 'nichts') + ', dort ' + ([...r].join('/') || (pc.remoteDescription ? 'nichts' : 'keine Antwort')); this.on('technik', this.diag);
+      } catch (e) {}
+    }, 1000);
   }
 
   common(p) {

@@ -114,16 +114,25 @@
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     if (state === 'play') toAttract();
   }
+  /* Begrüßung wiederholen, bis der Gastgeber antwortet */
+  let stufe = '', greeted = false;
+  function hallo(n) {
+    greeted = false; let i = 0;
+    const go = () => { if (greeted || net !== n || !n.up || i++ > 6) return; n.ctl({ k: 'hallo', v: VERSION, me: my }); setTimeout(go, 2500); }; go();
+  }
   function onNet(ev, m) {
     if (ev === 'raum') {
       note('Warte auf das andere Gerät …'); $('pick').hidden = true; $('room').hidden = false; $('code').textContent = m;
       const q = qrcode(0, 'M'); q.addData(link()); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-    } else if (ev === 'da') { if (role === 'gast') net.ctl({ k: 'hallo', v: VERSION, me: my }); }
+    } else if (ev === 'stufe') { if (state === 'duo') { stufe = m; note(m); } }
+    else if (ev === 'technik') { if (state === 'duo') note(stufe + ' [' + m + ']'); }
+    else if (ev === 'da') { if (state === 'duo') note('Verbunden, gleich geht es weiter …'); if (role === 'gast') hallo(net); }
     else if (ev === 'weg') { if (state === 'play') { waiting = true; wait('Verbindung unterbrochen. Ich verbinde neu …'); } else if (role === 'host') { mate = null; mateReady = false; show('duo'); $('pick').hidden = true; $('room').hidden = false; note('Das andere Gerät ist weg. Der Code gilt weiter.'); } else note('Verbinde neu …'); }
     else if (ev === 'fehler') { const was = state; leave(); show('duo'); $('pick').hidden = false; $('room').hidden = true; if (was === 'play') toAttract(); note(m); }
     else if (ev === 'msg') message(m);
   }
   function message(m) {
+    if (role === 'gast') greeted = true;
     switch (m.k) {
       case 'hallo':
         if (role !== 'host') return;
