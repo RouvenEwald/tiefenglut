@@ -26,7 +26,8 @@ Beides ist kostenlos und ohne Verfügbarkeitsgarantie.
 | `render.js` | Zeichnen, Partikel, Anzeigen |
 | `audio.js` | erzeugte Klänge |
 | `net.js` | Verbindung |
-| `main.js` | Menüs, Touch-Steuerung, Ablauf |
+| `controls.js` | Daumensteuerung (drei Arten), Lage der Knöpfe, Probierfeld |
+| `main.js` | Menüs, Einstellungen, Ablauf |
 
 Ändert sich etwas an Daten oder Regeln, `VERSION` in `data.js` erhöhen. Dann merken zwei Geräte,
 wenn sie verschiedene Stände haben.

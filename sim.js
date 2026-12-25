@@ -120,8 +120,8 @@ class Game {
   move(s, inp) {
     const t = s.t, lv = this.lv, w = this.world;
     s.stun = Math.max(0, s.stun - DT);
-    if (inp.aim != null) { const d = angDiff(inp.aim, s.a), m = t.turn * DT * (s.stun ? 0.35 : 1); s.a += clamp(d, -m, m); }
-    else if (inp.turn) s.a += inp.turn * t.turn * 0.72 * DT;
+    if (inp.aim != null) { const d = angDiff(inp.aim, s.a), m = t.turn * DT * (inp.rate || 1) * (s.stun ? 0.35 : 1); s.a += clamp(d, -m, m); }
+    else if (inp.turn) s.a += inp.turn * t.turn * 0.72 * DT * (s.stun ? 0.35 : 1);
     s.th = !!inp.th && !s.stun;
     const wet = lv.liquid === 'wasser' && s.y > w.liquidY;
     let ax = 0, ay = GRAV * lv.g * t.grav * (wet ? -0.25 : 1);

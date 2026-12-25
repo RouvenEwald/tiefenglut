@@ -201,45 +201,71 @@
   });
 
   /* ---------- Daumen und Tasten ---------- */
-  const keys = {};
-  const ctl = {
-    stick: { id: null, ox: 0, oy: 0, a: 0, m: 0 }, btn: [{ id: null }, { id: null }, { id: null }], home: { x: 0, y: 0 }, R: 50,
-    layout() {
-      const v = view, k = v.big ? 1.3 : 1, r = v.w - Math.max(16, v.sa.r), b = v.h - Math.max(v.port ? 26 : 14, v.sa.b); this.R = 52 * k;
-      this.home = { x: Math.max(16, v.sa.l) + 66 * k, y: b - 72 * k };
-      const [a, p, q] = this.btn; Object.assign(a, { x: r - 52 * k, y: b - 56 * k, r: 45 * k }); Object.assign(p, { x: r - 140 * k, y: b - 34 * k, r: 32 * k }); Object.assign(q, { x: r - 112 * k, y: b - 116 * k, r: 32 * k });
-    },
-    reset() { this.stick.id = null; for (const b of this.btn) b.id = null; for (const k in keys) keys[k] = false; },
-    hit(x, y) { let b = null, d = 1e9; for (const q of this.btn) { const l = Math.hypot(q.x - x, q.y - y) - q.r; if (l < d) { d = l; b = q; } } return d < 34 ? b : null; },
-    read() {
-      const s = this.stick, i = { aim: null, turn: 0, th: false, f: 0 }; if (s.id != null && s.m > 0.16) { i.aim = s.a; i.th = s.m > 0.55; }
-      this.btn.forEach((b, n) => { if (b.id != null) i.f |= 1 << n; });
-      if (keys.ArrowLeft || keys.KeyA) i.turn = -1; if (keys.ArrowRight || keys.KeyD) i.turn = 1; if (keys.ArrowUp || keys.KeyW) i.th = true;
-      if (keys.Space) i.f |= 1; if (keys.KeyQ || keys.Digit1) i.f |= 2; if (keys.KeyE || keys.Digit2) i.f |= 4; return i;
-    }
-  };
+  const opt = fixOpt(store.get('opt')), lay = fixLay(store.get('lay')), ctl = new Controls(view, opt, lay), keys = ctl.keys; TG.ctl = ctl; TG.opt = opt;
   const cv = $('cv');
-  cv.addEventListener('pointerdown', e => {
-    Sound.init(); if (state !== 'play') return; e.preventDefault(); const x = e.clientX, y = e.clientY, b = x > view.w * 0.42 && ctl.hit(x, y);
-    if (b) { b.id = e.pointerId; return; }
-    if (x < view.w * 0.55 && ctl.stick.id == null) Object.assign(ctl.stick, { id: e.pointerId, ox: x, oy: y, m: 0 });
-  });
-  addEventListener('pointermove', e => {
-    const s = ctl.stick, x = e.clientX, y = e.clientY;
-    if (e.pointerId === s.id) { const dx = x - s.ox, dy = y - s.oy, d = Math.hypot(dx, dy); s.a = Math.atan2(dy, dx); s.m = d / ctl.R; if (d > ctl.R * 1.15) { const k = (d - ctl.R * 1.15) / d; s.ox += dx * k; s.oy += dy * k; } return; }
-    const o = ctl.btn.find(b => b.id === e.pointerId); if (o) { const b = ctl.hit(x, y); if (b && b !== o && b.id == null) { o.id = null; b.id = e.pointerId; } }
-  });
-  const up = e => { if (ctl.stick.id === e.pointerId) ctl.stick.id = null; for (const b of ctl.btn) if (b.id === e.pointerId) b.id = null; };
-  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  cv.addEventListener('pointerdown', e => { Sound.init(); if (state !== 'play') return; e.preventDefault(); ctl.down(e.pointerId, e.clientX, e.clientY); });
+  addEventListener('pointermove', e => ctl.move(e.pointerId, e.clientX, e.clientY));
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => ctl.up(e.pointerId));
   for (const n of ['touchstart', 'touchmove']) cv.addEventListener(n, e => e.preventDefault(), { passive: false });
   for (const n of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(n, e => e.preventDefault());
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (state === 'play') { keys[e.code] = true; if (/Arrow|Space/.test(e.code)) e.preventDefault(); if (e.code === 'Escape') $('pause-b').click(); } });
   addEventListener('keyup', e => { keys[e.code] = false; });
-  const size = () => { view.resize(); ctl.layout(); }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250)); size();
+  const size = () => { view.resize(); ctl.layout(); if (!$('edit').hidden) drawEdit(); }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250));
+
+  /* ---------- Einstellungen ---------- */
+  const tryout = new Tryout($('try'), opt, () => my.ship), saveOpt = () => { store.set('opt', opt); store.set('lay', lay); };
+  boxes($('steer'), STEER, m => `${m.name}<small>${m.info}</small>`, id => { opt.mode = id; tryout.st.up(); drawOpt(); });
+  function drawOpt() {
+    for (const b of $('steer').children) pressed(b, b.dataset.id === opt.mode);
+    const f = $('sliders'); f.innerHTML = '';
+    for (const [k, name, a, b, st, unit, only] of SLIDERS) {
+      if (only && only !== opt.mode) continue; const max = k === 'turn' && opt.mode !== 'klassisch' ? 100 : b;
+      const l = document.createElement('label'); l.className = 'sl'; l.innerHTML = `<span>${name}</span><output></output><input type="range" id="o-${k}" min="${a}" max="${max}" step="${st}">`;
+      const i = l.lastChild, out = l.children[1], say = () => { out.textContent = String(+(+i.value).toFixed(1)).replace('.', ',') + unit; }; i.value = opt[k]; say();
+      i.oninput = () => { opt[k] = +i.value; say(); ctl.layout(); saveOpt(); }; f.append(l);
+    }
+    $('o-follow').hidden = opt.mode === 'zonen'; for (const b of $('o-follow').querySelectorAll('button')) pressed(b, (b.dataset.v === '1') === opt.follow);
+    ctl.layout(); saveOpt();
+  }
+  for (const b of $('o-follow').querySelectorAll('button')) b.onclick = () => { opt.follow = b.dataset.v === '1'; Sound.play('klick'); drawOpt(); };
+  const openOpt = () => { Sound.init(); ctl.reset(); $('einst').hidden = false; $('o-form').scrollTop = 0; drawOpt(); };
+  $('b-opt').onclick = $('p-opt').onclick = openOpt;
+  $('einst-back').onclick = () => { $('einst').hidden = true; tryout.st.up(); };
+  $('o-std').onclick = () => { const m = opt.mode; Object.assign(opt, OPT0, { mode: m }); drawOpt(); };
+
+  /* Knöpfe verschieben: ziehen, antippen für die Größe */
+  let sel = 'fire';
+  const hand = {}; for (const it of ITEMS) {
+    const d = hand[it.id] = document.createElement('div'); d.className = 'hd ' + (['map', 'info', 'pause'].includes(it.id) ? 'bx' : 'ci'); d.dataset.id = it.id; d.innerHTML = '<canvas></canvas><b></b>'; d.lastChild.textContent = it.name; $('edit').append(d);
+    let g = null;
+    d.addEventListener('pointerdown', e => { e.preventDefault(); try { d.setPointerCapture(e.pointerId); } catch (_) {} const b = ctl.box[it.id]; g = { id: e.pointerId, x: b.x - e.clientX, y: b.y - e.clientY, sx: e.clientX, sy: e.clientY, on: false }; sel = it.id; drawEdit(); });
+    d.addEventListener('pointermove', e => { if (!g || e.pointerId !== g.id) return; if (!g.on && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 5) return; g.on = true; ctl.put(it.id, clamp(e.clientX + g.x, 0, view.w), clamp(e.clientY + g.y, 0, view.h)); const b = ctl.box[it.id]; ctl.put(it.id, b.x, b.y); drawEdit(); });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) d.addEventListener(n, () => { if (g) { g = null; saveOpt(); } });
+  }
+  function drawEdit() {
+    for (const { id } of ITEMS) {
+      const b = ctl.box[id], d = hand[id]; Object.assign(d.style, { left: b.x - b.w / 2 + 'px', top: b.y - b.h / 2 + 'px', width: b.w + 'px', height: b.h + 'px' }); d.classList.toggle('on', id === sel);
+      const w = { fire: my.main, s1: my.sp[0], s2: my.sp[1] }[id], cv = d.firstChild; cv.hidden = !w;
+      if (w) { const n = Math.round(b.w * 2); if (cv.width !== n || cv.dataset.w !== w) { cv.width = cv.height = n; cv.dataset.w = w; const c = cv.getContext('2d'); c.translate(n / 2, n / 2); weaponIcon(c, w, n * 0.46); } }
+    }
+    /* Überschneidungen melden, denn dann trifft der Daumen das Falsche */
+    const T = ['stick', 'fire', 's1', 's2', 'pause'], bad = []; for (const { id } of ITEMS) hand[id].classList.remove('bad');
+    T.forEach((p, i) => T.slice(i + 1).forEach(q => { const a = ctl.box[p], b = ctl.box[q]; if (Math.hypot(a.x - b.x, a.y - b.y) < (a.w + b.w) / 2 - 3) { bad.push([p, q]); hand[p].classList.add('bad'); hand[q].classList.add('bad'); } }));
+    const nm = id => ITEMS.find(i => i.id === id).name, sl = $('e-size'), st = sel === 'stick';
+    $('e-name').textContent = nm(sel); $('e-warn').textContent = bad.length ? nm(bad[0][0]) + ' und ' + nm(bad[0][1]) + ' überlappen sich' : 'Ziehen zum Verschieben, antippen für die Größe';
+    $('e-warn').classList.toggle('w', !!bad.length); sl.min = st ? 40 : 60; sl.max = st ? 110 : 180; sl.value = st ? opt.size : ctl.box[sel].k * 100;
+    $('e-div').hidden = opt.mode !== 'zonen'; Object.assign($('e-div').style, { top: ctl.stick.div + 'px', left: ctl.left ? '0' : '55%' });
+  }
+  $('e-size').oninput = () => { const v = +$('e-size').value; if (sel === 'stick') { opt.size = v; ctl.layout(); } else ctl.put(sel, null, null, v / 100); drawEdit(); saveOpt(); };
+  $('e-flip').onclick = () => { const xs = ITEMS.map(({ id }) => [id, ctl.box[id].x, ctl.box[id].y]); for (const [id, x, y] of xs) if (['stick', 'fire', 's1', 's2'].includes(id)) ctl.put(id, view.w - x, y); drawEdit(); saveOpt(); };
+  $('e-std').onclick = () => { lay[ctl.side] = {}; ctl.layout(); drawEdit(); saveOpt(); };
+  $('o-edit').onclick = () => { $('edit').hidden = false; ctl.layout(); drawEdit(); };
+  $('e-ok').onclick = () => { $('edit').hidden = true; saveOpt(); drawOpt(); };
 
   /* ---------- Schleife ---------- */
   function loop(now) {
     requestAnimationFrame(loop); const dt = clamp((now - lastT) / 1000 || 0, 0, 0.1); lastT = now;
+    if (!$('einst').hidden) { if ($('edit').hidden) tryout.tick(dt, view.big); if (attract || paused) return; }
     if (!G || !G.world.canvas) { if (state !== 'play') { view.c.setTransform(1, 0, 0, 1, 0, 0); view.c.fillStyle = '#1d1420'; view.c.fillRect(0, 0, view.cv.width, view.cv.height); } return; }
     if (state === 'setup') return; /* Menü deckt alles ab */
     const run = attract || (!paused && !waiting);
@@ -252,6 +278,7 @@
     const snd = Sound.on; if (attract) Sound.on = false; view.frame(G, paused ? 0 : dt, ctl, attract); Sound.on = snd;
     if (net && net.up && !attract && !waiting && now - sent > 32) { sent = now; if (role === 'host') { const m = G.snapshot(ack); m.g = gen; net.rt(m); } else { const m = G.report(); m.g = gen; net.rt(m); } }
   }
+  size();
   requestAnimationFrame(t => { lastT = t; loop(t); });
   if (document.fonts) { document.fonts.load('400 40px SairaStencil'); document.fonts.load('700 14px Saira'); document.fonts.load('500 14px Saira'); }
   toAttract();

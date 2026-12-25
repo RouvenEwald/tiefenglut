@@ -312,8 +312,9 @@ class View {
   text(s, x, y, font, col, al = 'left') { const c = this.c; c.font = font; c.textAlign = al; c.fillStyle = 'rgba(12,5,12,.65)'; c.fillText(s, x + 1, y + 1.4); c.fillStyle = col; c.fillText(s, x, y); }
 
   hud(G, t) {
-    const c = this.c, me = G.my, sa = this.sa, L = Math.max(14, sa.l + 6), T = Math.max(12, sa.t + 6), Rr = this.w - Math.max(14, sa.r + 6);
+    const c = this.c, me = G.my, pl = this.place, L = 0;
     if (me) { /* Hülle */
+      const T = 0; c.save(); c.translate(pl.info.x, pl.info.y); c.scale(pl.info.k, pl.info.k);
       const bw = this.big ? 190 : 138, f = clamp(me.hp / me.max, 0, 1);
       c.fillStyle = 'rgba(20,10,20,.72)'; c.fillRect(L, T, bw, 15); c.fillStyle = f > 0.5 ? '#7be38c' : f > 0.25 ? '#ffd166' : '#ff4a3a'; c.fillRect(L + 2, T + 2, (bw - 4) * f, 11);
       c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(L + 2, T + 2, (bw - 4) * f, 3.5);
@@ -323,15 +324,16 @@ class View {
       if (G.cfg.mode === 'wellen') {
         this.text('Welle ' + G.wave + '/' + WAVES, L, y, '700 15px Saira, sans-serif', '#ffd166'); this.text('Leben ' + Math.max(0, G.lives), L + 86, y, '700 15px Saira, sans-serif', '#f6ebdc');
       } else for (const s of [...G.ships].sort((a, b) => b.kills - a.kills)) { this.text(String(s.kills), L + 9, y, '800 16px Saira, sans-serif', COLORS[s.col], 'center'); this.text(s.name, L + 24, y, (s === me ? '700' : '500') + ' 13px Saira, sans-serif', s === me ? '#fff' : '#d9cbd3'); y += 18; }
+      c.restore();
     }
     /* Karte */
-    G.world.updateMini(G.t); const mw = this.big ? 160 : 112, mh = mw * H / W, X = Rr - mw; this.mapBox = { x: X, y: T };
+    G.world.updateMini(G.t); const { x: X, y: T, w: mw, h: mh } = pl.map;
     c.globalAlpha = 0.9; c.drawImage(G.world.mini, X, T, mw, mh); c.globalAlpha = 1; c.strokeStyle = 'rgba(246,235,220,.35)'; c.lineWidth = 1; c.strokeRect(X - 0.5, T - 0.5, mw + 1, mh + 1);
     const pt = (x, y, col, r) => { c.fillStyle = col; c.beginPath(); c.arc(X + x / W * mw, T + y / H * mh, r, 0, 7); c.fill(); };
     for (const p of G.world.pads) { c.fillStyle = '#7be38c'; c.fillRect(X + p.x / W * mw - 3, T + p.y / H * mh, 6, 1.5); }
     for (const k of G.crates) if (t * 2 % 1 < 0.7) pt(k.x, k.y, CRATES[k.ty].col, 1.6);
     for (const s of G.ships) if (s.alive && (s === me || !me || s.team === me.team || !(s.t.stealth && s.reveal <= 0))) { if (s === me) pt(s.x, s.y, '#fff', 3.6); pt(s.x, s.y, COLORS[s.col], 2.6); }
-    let fy = T + mh + 17; for (const f of this.feed) { c.globalAlpha = Math.min(1, f.l); this.text(f.v, Rr, fy, '700 12px Saira, sans-serif', f.vc, 'right'); const wv = c.measureText(f.v).width; this.text((f.a ? '› ' : '') + f.w + (f.a ? ' ›' : ''), Rr - wv - 5, fy, '500 11px Saira, sans-serif', '#d9cbd3', 'right'); const ww = c.measureText((f.a ? '› ' : '') + f.w + (f.a ? ' ›' : '')).width; if (f.a) this.text(f.a, Rr - wv - ww - 10, fy, '700 12px Saira, sans-serif', f.ac, 'right'); c.globalAlpha = 1; fy += 17; }
+    const low = T + mh > this.h * 0.7, Rr = clamp(X + mw, Math.min(260, this.w - 14), this.w - 14); let fy = low ? T - 8 : T + mh + 17; for (const f of this.feed) { c.globalAlpha = Math.min(1, f.l); this.text(f.v, Rr, fy, '700 12px Saira, sans-serif', f.vc, 'right'); const wv = c.measureText(f.v).width; this.text((f.a ? '› ' : '') + f.w + (f.a ? ' ›' : ''), Rr - wv - 5, fy, '500 11px Saira, sans-serif', '#d9cbd3', 'right'); const ww = c.measureText((f.a ? '› ' : '') + f.w + (f.a ? ' ›' : '')).width; if (f.a) this.text(f.a, Rr - wv - ww - 10, fy, '700 12px Saira, sans-serif', f.ac, 'right'); c.globalAlpha = 1; fy += low ? -17 : 17; }
     /* Mitte */
     const mx = this.w / 2, my = this.h * (this.port ? 0.27 : 0.3);
     if (G.wait > 0 && !this.hold) { const n = Math.ceil(G.wait), k = 1 + (G.wait % 1) * 0.35; c.save(); c.translate(mx, my); c.scale(k, k); this.text(n > 3 ? '3' : String(n), 0, 22, '400 64px SairaStencil, sans-serif', '#ff5f45', 'center'); c.restore(); }
@@ -341,19 +343,14 @@ class View {
 
   /* Steuerung unter den Daumen */
   controls(G, k, t) {
-    const c = this.c, me = G.my; if (!me) return; const st = k.stick, on = st.id != null, x = on ? st.ox : k.home.x, y = on ? st.oy : k.home.y, R = k.R;
-    c.globalAlpha = on ? 0.9 : 0.5; c.lineWidth = 2; c.strokeStyle = 'rgba(246,235,220,.6)'; c.fillStyle = 'rgba(20,10,20,.35)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); c.stroke();
-    c.strokeStyle = 'rgba(255,95,69,.55)'; c.setLineDash([4, 5]); c.beginPath(); c.arc(x, y, R * 0.55, 0, 7); c.stroke(); c.setLineDash([]);
-    const m = on ? Math.min(1, st.m) : 0, kx = x + Math.cos(st.a || 0) * m * R, ky = y + Math.sin(st.a || 0) * m * R, th = m > 0.55;
-    c.fillStyle = th ? '#ff5f45' : 'rgba(246,235,220,.85)'; c.beginPath(); c.arc(kx, ky, R * 0.4, 0, 7); c.fill();
-    if (!on && G.t < 14) { c.globalAlpha = 0.9; c.font = '700 11px Saira, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#1d1420'; c.fillText('Ziel', x, y + 4); this.text('Rand: Schub', x, y + R + 16, '500 12px Saira, sans-serif', '#f6ebdc', 'center'); }
-    c.globalAlpha = 1;
+    const c = this.c, me = G.my; if (!me) return; const al = k.opt.alpha / 100;
+    drawStick(c, k.stick, al, G.t < 14, k.left ? this.sa.l : this.w * 0.55, k.left ? this.w * 0.45 : this.w - this.sa.r);
     k.btn.forEach((b, i) => {
       const dn = b.id != null, w = i ? me.w[i - 1] : null, ok = !w || w.n > 0;
-      c.globalAlpha = ok ? 0.95 : 0.6; c.fillStyle = dn ? 'rgba(255,95,69,.6)' : 'rgba(20,10,20,.5)'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
+      c.globalAlpha = al * (ok ? 1 : 0.6); c.fillStyle = dn ? 'rgba(255,95,69,.6)' : 'rgba(20,10,20,.5)'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
       c.lineWidth = 2.5; c.strokeStyle = i ? 'rgba(246,235,220,.55)' : '#ff5f45'; c.stroke();
       if (!ok) { c.strokeStyle = '#ffd166'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, -1.57, -1.57 + 6.283 * clamp(1 - w.rl / w.d.rl, 0, 1)); c.stroke(); }
-      c.save(); c.translate(b.x, b.y - (i ? 2 : 0)); c.globalAlpha = ok ? 1 : 0.4; weaponIcon(c, i ? w.d.id : me.m.id, b.r * (i ? 0.95 : 0.85)); c.restore();
+      c.save(); c.translate(b.x, b.y - (i ? 2 : 0)); c.globalAlpha = al * (ok ? 1 : 0.4); weaponIcon(c, i ? w.d.id : me.m.id, b.r * (i ? 0.95 : 0.85)); c.restore();
       if (w && ok) { if (w.d.hold) { c.fillStyle = '#ffd166'; c.fillRect(b.x - 14, b.y + b.r * 0.62, 28 * w.n / w.d.ammo, 3); } else for (let j = 0; j < w.d.ammo; j++) { c.fillStyle = j < w.n ? '#ffd166' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(b.x + (j - (w.d.ammo - 1) / 2) * 8, b.y + b.r * 0.68, 2.5, 0, 7); c.fill(); } }
       if (w && G.t < 8 && G.wait <= 0 || w && G.wait > 0) { c.globalAlpha = 0.95; this.text(w.d.name, b.x + (i === 1 ? 6 : 0), b.y - b.r - 6, '700 11px Saira, sans-serif', '#f6ebdc', 'center'); }
       c.globalAlpha = 1;

@@ -47,7 +47,7 @@ p{margin:0}
 #title h1{font-size:clamp(46px,14vw,92px);color:var(--ink);text-shadow:0 3px 0 #6e1f1a,0 8px 26px rgba(0,0,0,.6)}
 #title p{color:var(--ink);max-width:34ch;text-shadow:0 1px 6px #1d1420}
 #title .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:560px}
-#title .row .btn:first-child{grid-column:1/-1;min-height:58px;font-size:20px}
+#title .row .btn:nth-child(-n+2){grid-column:1/-1}#title .row .btn:first-child{min-height:58px;font-size:20px}
 @media (orientation:landscape){#title{background:linear-gradient(to right,rgba(29,20,32,.97) 12%,rgba(29,20,32,.7) 40%,rgba(29,20,32,0) 72%);justify-content:center}#title .row{max-width:380px}#title h1{font-size:clamp(46px,9vw,96px)}}
 </style>
 <section class="screen" id="title">
@@ -56,6 +56,7 @@ p{margin:0}
   <div class="row">
     <button class="btn hot" id="b-duo">Zu zweit spielen</button>
     <button class="btn" id="b-solo">Allein gegen Bots</button>
+    <button class="btn" id="b-opt">Steuerung</button>
     <button class="btn" id="b-help">So fliegst du</button>
   </div>
 </section>
@@ -156,8 +157,9 @@ p{margin:0}
 #res div{display:grid;grid-template-columns:1fr auto auto;gap:18px;text-align:left}
 #res span+span{font-variant-numeric:tabular-nums}
 #res .h{font-size:14px;font-weight:500;color:var(--dim)}
-#pause-b{position:fixed;top:max(10px,calc(env(safe-area-inset-top,0px) + 4px));left:50%;margin-left:-22px;width:44px;height:36px;border-radius:6px;background:rgba(20,10,20,.55);display:grid;place-items:center}
-#pause-b svg{width:16px;height:16px}
+#pause-b{position:fixed;width:44px;height:36px;border-radius:6px;background:rgba(20,10,20,.55);display:grid;place-items:center}
+#pause-b svg{width:44%;height:44%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two .btn{padding:0 8px}
 #wait{text-align:center}
 #wait .spin{width:46px;height:46px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--glut);margin:0 auto 14px;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(1turn)}}
@@ -165,8 +167,8 @@ p{margin:0}
 <section class="screen scroll" id="help" hidden>
   <div class="top"><button class="back" id="help-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>So fliegst du</h2></div>
   <div class="card"><dl>
-    <dt>Links</dt><dd>Daumen auflegen und ziehen: Das Schiff dreht sich dorthin. Ziehst du bis zum Rand, gibt es Schub.</dd>
-    <dt>Rechts</dt><dd>Der große Knopf feuert, die zwei kleinen sind deine Spezialwaffen.</dd>
+<dt>Links</dt><dd>Dein Daumen lenkt. Es gibt drei Arten: Gas-Ring, Klassisch und Zwei Zonen. Unter „Steuerung“ kannst du sie ausprobieren und einstellen.</dd>
+    <dt>Rechts</dt><dd>Der große Knopf feuert, die zwei kleinen sind deine Spezialwaffen. Alle Knöpfe lassen sich verschieben.</dd>
     <dt>Fels</dt><dd>Lässt sich wegschießen. Harte Aufpraller kosten Hülle.</dd>
     <dt>Plattform</dt><dd>Sanft landen repariert dein Schiff.</dd>
     <dt>Kisten</dt><dd>Bringen Reparatur, Munition, Schild oder Doppelschaden.</dd>
@@ -175,18 +177,57 @@ p{margin:0}
 </section>
 
 <button id="pause-b" hidden aria-label="Pause"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg></button>
-<div class="over" id="pause" hidden><div class="card"><h2>Pause</h2><p id="pause-t"></p><button class="btn hot" id="p-go">Weiter</button><button class="btn" id="p-snd">Ton aus</button><button class="btn" id="p-end">Spiel verlassen</button></div></div>
+<div class="over" id="pause" hidden><div class="card"><h2>Pause</h2><p id="pause-t"></p><button class="btn hot" id="p-go">Weiter</button><div class="two"><button class="btn" id="p-opt">Steuerung</button><button class="btn" id="p-snd">Ton aus</button></div><button class="btn" id="p-end">Spiel verlassen</button></div></div>
 <div class="over" id="end" hidden><div class="card"><h2 id="end-h"></h2><p id="end-t"></p><div id="res"></div><button class="btn hot" id="e-again">Revanche</button><button class="btn" id="e-menu">Andere Einstellungen</button></div></div>
 <div class="over" id="wait" hidden><div><div class="spin"></div><p id="wait-t"></p><button class="btn" id="wait-x" style="margin-top:18px">Abbrechen</button></div></div>
 
+<style>
+#einst{background:var(--ground);display:grid;grid-template-rows:auto minmax(170px,32vh) minmax(0,1fr);gap:12px}
+#try{width:100%;height:100%;border-radius:8px;touch-action:none;display:block}
+#o-form{display:grid;gap:16px;align-content:start;padding-bottom:12px}
+#steer{display:grid;gap:8px}#steer .pickbox{padding:9px 12px}
+#sliders{display:grid;gap:6px}
+.sl{display:grid;grid-template-columns:1fr auto;align-items:baseline;font-weight:700}
+.sl output{color:var(--gold);font-weight:700}
+input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:var(--glut);touch-action:pan-y}
+@media (orientation:landscape) and (max-height:560px){#einst{grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.15fr)}#einst .top{grid-column:1/-1}}
+#edit{position:fixed;inset:0;background:#241828;touch-action:none;overflow:hidden}
+#e-bar{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(280px,64vw);display:grid;gap:8px;text-align:center}
+#e-bar .btn{min-height:44px;font-size:15px;padding:0 6px}
+#e-name{font-weight:700;font-size:18px}
+#e-warn{font-size:14px;line-height:1.25;color:var(--dim)}#e-warn.w{color:var(--gold)}
+.hd{position:absolute;display:grid;place-items:center;border:2px solid rgba(246,235,220,.6);background:rgba(29,20,32,.72);touch-action:none;cursor:grab}
+.hd.ci{border-radius:50%}.hd.bx{border-radius:6px}
+.hd canvas{grid-area:1/1;width:100%;height:100%}
+.hd b{grid-area:1/1;font-size:12px;line-height:1.1;text-align:center;pointer-events:none;text-shadow:0 1px 3px #1d1420}
+.hd.ci canvas:not([hidden])+b{align-self:end;margin-bottom:-18px;white-space:nowrap}
+.hd.on{border-color:var(--glut);background:rgba(255,95,69,.3)}.hd.bad{border-style:dashed;border-color:var(--gold)}
+#e-div{position:absolute;width:45%;border-top:2px dashed var(--glut);pointer-events:none}
+</style>
+<section class="screen" id="einst" hidden>
+  <div class="top"><button class="back" id="einst-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>Steuerung</h2></div>
+  <canvas id="try" aria-label="Probierfeld"></canvas>
+  <div class="scroll" id="o-form">
+    <div id="steer"></div>
+    <button class="btn hot" id="o-edit">Knöpfe verschieben</button>
+    <div id="sliders"></div>
+    <div id="o-follow"><div class="lab">Mitte des Rings</div><div class="seg"><button data-v="1">Wo der Daumen aufsetzt</button><button data-v="0">Bleibt fest</button></div></div>
+    <button class="btn" id="o-std">Regler zurücksetzen</button>
+  </div>
+</section>
+<div id="edit" hidden><div id="e-div"></div>
+  <div id="e-bar"><span id="e-name"></span><span id="e-warn"></span><input type="range" id="e-size" aria-label="Größe"><div class="two"><button class="btn" id="e-flip">Seiten tauschen</button><button class="btn" id="e-std">Zurücksetzen</button></div><button class="btn hot" id="e-ok">Fertig</button></div>
+</div>
+
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=2"></script>
-<script src="world.js?v=2"></script>
-<script src="sim.js?v=2"></script>
-<script src="audio.js?v=2"></script>
-<script src="render.js?v=2"></script>
-<script src="net.js?v=2"></script>
-<script src="main.js?v=2"></script>
+<script src="data.js?v=3"></script>
+<script src="world.js?v=3"></script>
+<script src="sim.js?v=3"></script>
+<script src="audio.js?v=3"></script>
+<script src="render.js?v=3"></script>
+<script src="controls.js?v=3"></script>
+<script src="net.js?v=3"></script>
+<script src="main.js?v=3"></script>
 </body>
 </html>

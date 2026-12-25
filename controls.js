@@ -1,0 +1,187 @@
+'use strict';
+/* Steuerung mit dem linken Daumen, Lage aller Knöpfe, Einstellungen dazu.
+   Drei Arten: klassisch (links/rechts dreht, hoch = Schub), ring (Richtung zeigen,
+   außen = Schub), zonen (unten aufsetzen = zielen, oben aufsetzen = zielen mit Schub). */
+
+const STEER = [
+  { id: 'ring', name: 'Gas-Ring', info: 'Daumen zeigt die Richtung, ganz außen gibt es Schub' },
+  { id: 'klassisch', name: 'Klassisch', info: 'Links und rechts dreht, hochschieben gibt Schub' },
+  { id: 'zonen', name: 'Zwei Zonen', info: 'Unten aufsetzen: nur zielen. Oben aufsetzen: Schub' }
+];
+const OPT0 = { mode: 'ring', size: 62, follow: true, dead: 12, alpha: 90, ring: 75, up: 35, zone: 30, turn: 100, curve: 1.6 };
+/* Regler: Schlüssel, Text, min, max, Schritt, Einheit, für welche Arten */
+const SLIDERS = [
+  ['size', 'Ringgröße', 40, 110, 1, ' px'],
+  ['ring', 'Schub ab', 40, 95, 1, ' % Ausschlag', 'ring'],
+  ['up', 'Schub ab', 15, 80, 1, ' % nach oben', 'klassisch'],
+  ['zone', 'Höhe der Schubgrenze', -40, 160, 5, ' %', 'zonen'],
+  ['turn', 'Drehtempo', 40, 130, 5, ' %'],
+  ['curve', 'Feingefühl beim Drehen', 1, 3, 0.1, '', 'klassisch'],
+  ['dead', 'Ruhebereich in der Mitte', 4, 35, 1, ' %'],
+  ['alpha', 'Deckkraft der Knöpfe', 25, 100, 5, ' %']
+];
+function fixOpt(o) {
+  const r = { ...OPT0 }; if (!o || typeof o !== 'object') return r;
+  if (STEER.some(s => s.id === o.mode)) r.mode = o.mode;
+  if (typeof o.follow === 'boolean') r.follow = o.follow;
+  for (const [k, , a, b] of SLIDERS) if (Number.isFinite(o[k])) r[k] = clamp(o[k], a, b);
+  return r;
+}
+
+/* Der Daumen selbst. Wird im Spiel und im Probierfeld benutzt. */
+class Stick {
+  constructor(opt) { this.opt = opt; this.id = null; this.ox = this.oy = this.x = this.y = 0; this.th = false; this.R = 60; this.div = 0; this.home = { x: 0, y: 0 }; }
+  get m() { return this.id == null ? 0 : Math.hypot(this.x - this.ox, this.y - this.oy) / this.R; }
+  get a() { return Math.atan2(this.y - this.oy, this.x - this.ox); }
+  set(home, R) { this.home = home; this.R = R; this.div = home.y - R * this.opt.zone / 100; }
+  down(id, x, y) {
+    if (this.id != null) return; this.id = id; this.x = x; this.y = y;
+    const fix = !this.opt.follow && this.opt.mode !== 'zonen';
+    this.ox = fix ? this.home.x : x; this.oy = fix ? this.home.y : y;
+    this.th = this.opt.mode === 'zonen' && y < this.div; this.update();
+  }
+  move(x, y) { this.x = x; this.y = y; this.update(); }
+  up() { this.id = null; this.th = false; }
+  update() {
+    const o = this.opt, R = this.R;
+    if (o.mode === 'klassisch') {
+      const lim = o.up / 100;
+      if (o.follow) { /* Mitte wandert mit, damit Schub und Gegendrehen immer nah sind */
+        this.ox = clamp(this.ox, this.x - R * 1.1, this.x + R * 1.1);
+        this.oy = clamp(this.oy, this.y - R * 0.45, this.y + R * (lim + 0.35));
+      }
+      const up = (this.oy - this.y) / R; this.th = up > (this.th ? lim - 0.12 : lim); return;
+    }
+    if (o.follow || o.mode === 'zonen') {
+      const dx = this.x - this.ox, dy = this.y - this.oy, d = Math.hypot(dx, dy), l = R * 1.12;
+      if (d > l) { this.ox += dx * (d - l) / d; this.oy += dy * (d - l) / d; }
+    }
+    if (o.mode === 'ring') { const l = o.ring / 100; this.th = this.m > (this.th ? l - 0.1 : l); }
+  }
+  /* Drehung -1..1 in der klassischen Art; beim Hochschieben wird leichtes Abdriften ignoriert */
+  get turn() {
+    const nx = (this.x - this.ox) / this.R, up = Math.max(0, (this.oy - this.y) / this.R), dz = this.opt.dead / 100 + up * 0.24, v = Math.abs(nx);
+    return v <= dz ? 0 : Math.sign(nx) * Math.pow(Math.min(1, (v - dz) / (1 - this.opt.dead / 100)), this.opt.curve);
+  }
+  read() {
+    const i = { aim: null, turn: 0, th: false, f: 0, rate: Math.min(1, this.opt.turn / 100) }; if (this.id == null) return i;
+    i.th = this.th;
+    if (this.opt.mode === 'klassisch') i.turn = this.turn * this.opt.turn / 100;
+    else if (this.m > this.opt.dead / 100) i.aim = this.a;
+    return i;
+  }
+}
+
+/* Zeichnet den Daumenbereich passend zur Art */
+function drawStick(c, st, al, hint, left, right) {
+  const o = st.opt, on = st.id != null, R = st.R, x = on ? st.ox : st.home.x, y = on ? st.oy : st.home.y, th = on && st.th;
+  const txt = (s, X, Y, col) => { c.font = '700 12px Saira, sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(12,5,12,.7)'; c.fillText(s, X + 1, Y + 1); c.fillStyle = col; c.fillText(s, X, Y); };
+  c.save();
+  if (o.mode === 'zonen') {
+    c.globalAlpha = al * (on ? 0.35 : 0.7); c.strokeStyle = '#ff5f45'; c.lineWidth = 2; c.setLineDash([6, 7]); c.beginPath(); c.moveTo(left, st.div); c.lineTo(right, st.div); c.stroke(); c.setLineDash([]);
+    if (hint) { txt('Schub', st.home.x, st.div - 9, '#ff9a80'); txt('nur zielen', st.home.x, st.div + 19, '#f6ebdc'); }
+    if (!on) { c.restore(); return; }
+  }
+  c.globalAlpha = al * (on ? 1 : 0.6); c.fillStyle = 'rgba(20,10,20,.4)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill();
+  if (o.mode === 'klassisch') {
+    const l = o.up / 100, q = Math.asin(clamp(l, 0, 1)); c.fillStyle = th ? 'rgba(255,95,69,.6)' : 'rgba(255,95,69,.24)'; c.beginPath(); c.arc(x, y, R, -Math.PI + q, -q); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(246,235,220,.75)'; const s = R * 0.13, t = on ? st.turn : 0;
+    for (const d of [-1, 1]) { c.globalAlpha = al * (t * d > 0 ? 1 : on ? 0.45 : 0.4); c.beginPath(); c.moveTo(x + d * (R - 5), y + s); c.lineTo(x + d * (R - 5 - s * 1.5), y); c.lineTo(x + d * (R - 5 - s * 1.5), y + s * 2); c.fill(); }
+    c.globalAlpha = al * (on ? 1 : 0.6);
+  } else if (o.mode === 'ring') {
+    const l = R * o.ring / 100; c.fillStyle = th ? 'rgba(255,95,69,.5)' : 'rgba(255,95,69,.2)'; c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.moveTo(x + l, y); c.arc(x, y, l, 0, Math.PI * 2, true); c.fill();
+  } else if (th) { c.fillStyle = 'rgba(255,95,69,.3)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); }
+  c.lineWidth = 2; c.strokeStyle = th ? '#ff5f45' : 'rgba(246,235,220,.65)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
+  let kx = x, ky = y; if (on) { const m = Math.min(1, st.m); kx += Math.cos(st.a) * m * R; ky += Math.sin(st.a) * m * R; }
+  c.fillStyle = th ? '#ff5f45' : 'rgba(246,235,220,.9)'; c.beginPath(); c.arc(kx, ky, Math.min(24, R * 0.32), 0, 7); c.fill();
+  if (hint && !on) { if (o.mode === 'ring') txt('Rand: Schub', x, y - R - 8, '#ff9a80'); else { txt('hoch: Schub', x, y - R - 8, '#ff9a80'); } }
+  c.restore();
+}
+
+/* Lage der Bedienelemente. Gespeichert wird je Hoch-/Querformat die Mitte als Anteil
+   der Bildschirmgröße plus ein Größenfaktor; ohne Eintrag gilt die Vorgabe. */
+const ITEMS = [
+  { id: 'stick', name: 'Daumenring' }, { id: 'fire', name: 'Feuer' }, { id: 's1', name: 'Spezial 1' }, { id: 's2', name: 'Spezial 2' },
+  { id: 'pause', name: 'Pause' }, { id: 'map', name: 'Karte' }, { id: 'info', name: 'Hülle und Punkte' }
+];
+function fixLay(l) {
+  const r = { port: {}, land: {} };
+  for (const o of ['port', 'land']) for (const { id } of ITEMS) { const q = l && l[o] && l[o][id]; if (q && [q.x, q.y, q.k].every(Number.isFinite)) r[o][id] = { x: clamp(q.x, 0, 1), y: clamp(q.y, 0, 1), k: clamp(q.k, 0.6, 1.8) }; }
+  return r;
+}
+
+class Controls {
+  constructor(view, opt, lay) {
+    this.view = view; this.opt = opt; this.lay = lay; this.keys = {};
+    this.stick = new Stick(opt); this.btn = [{ id: null }, { id: null }, { id: null }]; this.box = {};
+  }
+  get side() { return this.view.port ? 'port' : 'land'; }
+  /* Vorgabe: Mitte und Maße */
+  base() {
+    const v = this.view, k = v.big ? 1.3 : 1, l = Math.max(16, v.sa.l), r = v.w - Math.max(16, v.sa.r), b = v.h - Math.max(v.port ? 26 : 14, v.sa.b), t = Math.max(12, v.sa.t + 6);
+    const R = this.opt.size * k, mw = v.big ? 160 : 112, mh = mw * H / W, iw = v.big ? 190 : 138, L = Math.max(14, v.sa.l + 6), E = v.w - Math.max(14, v.sa.r + 6), d = n => ({ w: n * k * 2, h: n * k * 2 });
+    return {
+      stick: { x: l + Math.max(66 * k, R + 4), y: b - Math.max(72 * k, R + 8), w: R * 2, h: R * 2 },
+      fire: { x: r - 52 * k, y: b - 56 * k, ...d(45) }, s1: { x: r - 140 * k, y: b - 34 * k, ...d(32) }, s2: { x: r - 112 * k, y: b - 116 * k, ...d(32) },
+      pause: { x: v.w / 2, y: Math.max(10, v.sa.t + 4) + 18, w: 44, h: 36 },
+      map: { x: E - mw / 2, y: t + mh / 2, w: mw, h: mh }, info: { x: L + iw / 2, y: t + 30, w: iw, h: 60 }
+    };
+  }
+  layout() {
+    const v = this.view, q = this.lay[this.side], base = this.base();
+    for (const { id } of ITEMS) {
+      const b = { ...base[id], k: 1 }, s = q[id];
+      if (s) { if (id !== 'stick') { b.k = s.k; b.w *= s.k; b.h *= s.k; } b.x = s.x * v.w; b.y = s.y * v.h; }
+      b.x = clamp(b.x, Math.min(b.w / 2, v.w / 2), Math.max(v.w - b.w / 2, v.w / 2)); b.y = clamp(b.y, Math.min(b.h / 2, v.h / 2), Math.max(v.h - b.h / 2, v.h / 2));
+      this.box[id] = b;
+    }
+    const B = this.box; ['fire', 's1', 's2'].forEach((id, i) => Object.assign(this.btn[i], { x: B[id].x, y: B[id].y, r: B[id].w / 2 }));
+    this.stick.set({ x: B.stick.x, y: B.stick.y }, B.stick.w / 2); this.left = B.stick.x < v.w / 2;
+    v.place = { map: { x: B.map.x - B.map.w / 2, y: B.map.y - B.map.h / 2, w: B.map.w, h: B.map.h }, info: { x: B.info.x - B.info.w / 2, y: B.info.y - B.info.h / 2, k: B.info.k } };
+    const p = document.getElementById('pause-b').style; p.left = B.pause.x - B.pause.w / 2 + 'px'; p.top = B.pause.y - B.pause.h / 2 + 'px'; p.width = B.pause.w + 'px'; p.height = B.pause.h + 'px';
+  }
+  put(id, x, y, k) { const v = this.view, b = this.box[id]; this.lay[this.side][id] = { x: clamp((x ?? b.x) / v.w, 0, 1), y: clamp((y ?? b.y) / v.h, 0, 1), k: clamp(k ?? b.k, 0.6, 1.8) }; this.layout(); }
+  reset() { this.stick.up(); for (const b of this.btn) b.id = null; for (const k in this.keys) this.keys[k] = false; }
+  zone(x) { return this.left ? x < this.view.w * 0.55 : x > this.view.w * 0.45; }
+  near(x, y, max) { let b = null, d = max; for (const q of this.btn) { const l = Math.hypot(q.x - x, q.y - y) - q.r; if (l < d) { d = l; b = q; } } return b; }
+  /* Knopf direkt getroffen, sonst Daumenseite, sonst nächster Knopf mit Spielraum */
+  down(id, x, y) {
+    const b = this.near(x, y, 6) || (this.zone(x) ? null : this.near(x, y, 34));
+    if (b) { if (b.id == null) b.id = id; } else if (this.zone(x)) this.stick.down(id, x, y);
+  }
+  move(id, x, y) {
+    if (id === this.stick.id) { this.stick.move(x, y); return; }
+    const o = this.btn.find(b => b.id === id); if (!o) return; const b = this.near(x, y, 20); if (b && b !== o && b.id == null) { o.id = null; b.id = id; }
+  }
+  up(id) { if (this.stick.id === id) this.stick.up(); for (const b of this.btn) if (b.id === id) b.id = null; }
+  read() {
+    const i = this.stick.read(), k = this.keys; this.btn.forEach((b, n) => { if (b.id != null) i.f |= 1 << n; });
+    if (k.ArrowLeft || k.KeyA) i.turn = -1; if (k.ArrowRight || k.KeyD) i.turn = 1; if (k.ArrowUp || k.KeyW) i.th = true;
+    if (k.Space) i.f |= 1; if (k.KeyQ || k.Digit1) i.f |= 2; if (k.KeyE || k.Digit2) i.f |= 4; return i;
+  }
+}
+
+/* Probierfeld in den Einstellungen: echtes Schiff, echte Flugphysik, keine Wände */
+class Tryout {
+  constructor(cv, opt, ship) {
+    this.cv = cv; this.c = cv.getContext('2d'); this.opt = opt; this.ship = ship; this.st = new Stick(opt); this.acc = 0; this.tail = [];
+    this.g = { world: { solid: () => 0, liquidY: 1e9 }, lv: { g: 1, bounce: 0 }, shots: [], collide() {} };
+    this.s = { x: 120, y: 60, vx: 0, vy: 0, a: -1.57, r: 10, stun: 0, id: 1, team: 1 };
+    const at = f => e => { const r = cv.getBoundingClientRect(); f(e, e.clientX - r.left, e.clientY - r.top); };
+    cv.addEventListener('pointerdown', at((e, x, y) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} this.st.down(e.pointerId, x, y); }));
+    cv.addEventListener('pointermove', at((e, x, y) => { if (e.pointerId === this.st.id) this.st.move(x, y); }));
+    for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (e.pointerId === this.st.id) this.st.up(); });
+    for (const n of ['touchstart', 'touchmove']) cv.addEventListener(n, e => e.preventDefault(), { passive: false });
+  }
+  tick(dt, big) {
+    const cv = this.cv, c = this.c, w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!w || !h) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const R = this.opt.size * (big ? 1.3 : 1), s = this.s, id = this.ship(); this.st.set({ x: Math.max(R + 12, Math.min(w * 0.3, 150)), y: h - Math.min(R + 12, h * 0.5) }, R); s.t = byId(SHIPS, id);
+    this.acc = Math.min(this.acc + dt, 0.1);
+    while (this.acc >= DT) { this.acc -= DT; Game.prototype.move.call(this.g, s, this.st.read()); s.x = (s.x + w) % w; s.y = (s.y + h) % h; if (s.th) this.tail.push([s.x - Math.cos(s.a) * 13, s.y - Math.sin(s.a) * 13, 1]); }
+    c.setTransform(d, 0, 0, d, 0, 0); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150c18'); g.addColorStop(1, '#43222c'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'lighter'; for (const p of this.tail) { c.globalAlpha = p[2]; dot(c, '#ff7a2b', p[0], p[1], 7 * p[2] + 2); p[2] -= dt * 2.6; } this.tail = this.tail.filter(p => p[2] > 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.drawImage(shipSprite(id, COLORS[0]), -26, -26, 52, 52); c.restore();
+    drawStick(c, this.st, this.opt.alpha / 100, true, 0, w);
+  }
+}
