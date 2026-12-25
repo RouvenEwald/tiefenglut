@@ -90,14 +90,13 @@ function rollStyle(w) {
 }
 
 /* Weitergeben und sichern als Textcode */
-const WCODE = 'TGW1.';
-async function worldToCode(w) {
+async function packCode(pre, w) {
   const raw = new TextEncoder().encode(JSON.stringify(w)); let b = raw, z = '0';
   if (window.CompressionStream) { b = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); z = '1'; }
-  let s = ''; for (const v of b) s += String.fromCharCode(v); return WCODE + z + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let s = ''; for (const v of b) s += String.fromCharCode(v); return pre + z + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-async function codeToWorld(t) {
-  const m = String(t).match(/TGW1\.([01])([A-Za-z0-9_-]+)/); if (!m || m[2].length > 60000) return null;
+async function unpackCode(pre, t, fix) {
+  const m = String(t).match(new RegExp(pre.replace('.', '\\.') + '([01])([A-Za-z0-9_-]+)')); if (!m || m[2].length > 60000) return null;
   try {
     const s = atob(m[2].replace(/-/g, '+').replace(/_/g, '/')); let b = Uint8Array.from(s, c => c.charCodeAt(0));
     if (m[1] === '1') { /* höchstens 200 KB auspacken */
@@ -105,6 +104,7 @@ async function codeToWorld(t) {
       for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > 200000) return null; parts.push(value); }
       b = new Uint8Array(n); let o = 0; for (const p of parts) { b.set(p, o); o += p.length; }
     }
-    return fixWorld(JSON.parse(new TextDecoder().decode(b)));
+    return fix(JSON.parse(new TextDecoder().decode(b)));
   } catch (e) { return null; }
 }
+const worldToCode = w => packCode('TGW1.', w), codeToWorld = t => unpackCode('TGW1.', t, fixWorld), gunToCode = g => packCode('TGG1.', g), codeToGun = t => unpackCode('TGG1.', t, fixGun);

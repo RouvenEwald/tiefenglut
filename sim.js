@@ -13,7 +13,9 @@ class Game {
   constructor(cfg, me, host) {
     this.cfg = cfg; this.me = me; this.host = host;
     this.diff = DIFFS[cfg.diff];
-    this.world = new World(cfg.own || cfg.level, cfg.seed); this.lv = this.world.lv; this.fuse = []; this.blame = 0;
+    this.world = new World(cfg.own || cfg.level, cfg.seed); this.lv = this.world.lv; this.fuse = []; this.blame = 0; this.kinds = {}; this.guns = {};
+    cfg.players.forEach((p, i) => (p.guns || []).forEach(g => addGun(this, i + 1 + '.' + g.id, g, cfg.fair !== 0)));
+    const key = (p, i, id) => (p.guns || []).some(g => g.id === id) ? i + 1 + '.' + id : id;
     this.t = 0; this.wait = 3.2; this.over = null;
     this.ships = []; this.shots = []; this.crates = [];
     this.uid = 1; this.nextCrate = 7;
@@ -25,7 +27,7 @@ class Game {
     this.input = { aim: null, turn: 0, th: false, f: 0 };
     this.pending = new Set();
     if (host) {
-      cfg.players.forEach((p, i) => this.addShip({ id: i + 1, team: cfg.mode === 'wellen' ? 1 : i + 1, name: p.name, ship: p.ship, main: p.main, sp: p.sp, human: 1, col: i }));
+      cfg.players.forEach((p, i) => this.addShip({ id: i + 1, team: cfg.mode === 'wellen' ? 1 : i + 1, name: p.name, ship: p.ship, main: key(p, i, p.main), sp: p.sp.map(id => key(p, i, id)), human: 1, col: i }));
       if (cfg.mode === 'duell') for (let i = 0; i < cfg.bots; i++) this.addBot(10 + i, 20 + i, 1, 1);
       this.ships.forEach(s => this.spawn(s, true));
     }
@@ -49,7 +51,8 @@ class Game {
       case 'N': { /* neues Schiff */
         const d = e[1], t = byId(SHIPS, d.ship);
         if (this.ship(d.id)) break;
-        this.ships.push({ ...d, t, m: byId(MAINS, d.main), w: d.sp.map(i => ({ d: byId(SPECIALS, i), n: byId(SPECIALS, i).ammo, rl: 0, cd: 0 })),
+        const gun = (l, i) => this.guns[i] || byId(l, i);
+        this.ships.push({ ...d, t, m: gun(MAINS, d.main), w: d.sp.map(i => ({ d: gun(SPECIALS, i), n: gun(SPECIALS, i).ammo, rl: 0, cd: 0 })),
           x: 0, y: 0, vx: 0, vy: 0, a: -1.57, ex: 0, ey: 0, r: t.r * (d.scale || 1), hp: d.max, alive: false, life: 0, cd: 0, kills: 0, deaths: 0,
           inv: 0, shield: 0, dd: 0, stun: 0, wait: 0, th: false, f: 0, last: 0, lastT: -99, crash: 0, crashSeen: 0, reveal: 0, heal: false, remote: this.host && d.human && d.id !== this.me });
         break;
@@ -62,7 +65,7 @@ class Game {
         break;
       }
       case 'S': { /* Schuss */
-        const k = SHOTS[e[2]]; if (!k) break;
+        const k = this.kinds[e[2]] || SHOTS[e[2]]; if (!k) break;
         this.shots.push({ id: e[1], k, kind: e[2], o: e[3], team: e[4], x: e[5], y: e[6], vx: e[7], vy: e[8], a: Math.atan2(e[8], e[7]), t: 0, life: e[9] || k.life, stuck: false, hp: k.hp || 0, cd: 0, ph: e[1] * 1.7 });
         break;
       }
@@ -213,14 +216,40 @@ class Game {
       if (d >= k.sr) continue;
       const f = 1 - Math.max(0, d) / k.sr, l = Math.hypot(dx, dy) || 1;
       this.hurt(s, k.sd * f, owner, src);
-      if (s.alive && s.inv <= 0) this.emit(['I', s.id, rnd(dx / l * f * k.sd * 5), rnd(dy / l * f * k.sd * 5)]);
+      if (s.alive && s.inv <= 0) this.emit(['I', s.id, rnd(dx / l * f * (k.push || k.sd * 5)), rnd(dy / l * f * (k.push || k.sd * 5))]);
     }
     for (const h of [...this.shots]) if (h.hp > 0 && h.id !== id && h.team !== team) {
       const d = Math.hypot(h.x - x, h.y - y); if (d < k.sr) this.hitThing(h, k.sd * (1 - d / k.sr) * 1.4, owner);
     }
   }
 
-  hitThing(h, d, by) { h.hp -= d; if (h.hp <= 0 && !h.dead) this.boom(h.x, h.y, h.k, h.o, h.team, h.id, NAMES[h.kind]); }
+  nm(h) { return h.k.name || NAMES[h.kind]; }
+  pop(h, x = h.x, y = h.y) { if (h.k.own) this.impact(h, x, y); else this.boom(h.x, h.y, h.k, h.o, h.team, h.id, NAMES[h.kind]); }
+
+  /* Einschlag einer eigenen Waffe: Explosion, dann Erde, Lähmung, Flammen, Splitter */
+  impact(h, x, y) {
+    const k = h.k, R = Math.random; this.boom(h.x, h.y, k, h.o, h.team, h.id, k.name);
+    if (k.dirt) this.emit(['D', rnd(x), rnd(y), k.dirt]);
+    if (k.eff === 'blitz') for (const s of this.ships) if (s.alive && s.team !== h.team && s.inv <= 0 && this.t > (s.stunOk || 0) && Math.hypot(s.x - h.x, s.y - h.y) < k.sr + s.r) { s.stunOk = this.t + 2.2; this.emit(['Z', s.id, 0.5]); }
+    const room = kind => 80 - this.shots.reduce((a, q) => a + (q.o === h.o && q.kind === kind ? 1 : 0), 0);
+    if (k.eff === 'brand') for (let i = Math.min(3, room('feuer') - 44); i > 0; i--) this.shoot('feuer', h, x, y, (R() - 0.5) * 150, -R() * 110, 1.4 + R());
+    if (k.burst) { const kind = h.kind + '~', n = Math.min(k.burst, room(kind)), a0 = R() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283, v = 110 + R() * 110; this.shoot(kind, h, x - h.vx * 0.015, y - h.vy * 0.015, Math.cos(a) * v, Math.sin(a) * v - 50, 0.8 + R() * 0.8); } }
+  }
+
+  /* Schuss einer eigenen Waffe */
+  volley(s, d, a) {
+    const R = Math.random, k = this.kinds[d.shot], mine = this.shots.filter(h => h.o === s.id && h.kind === d.shot), z = d.own.size / 100;
+    for (let i = 0; i < mine.length + d.n - k.cap; i++) if (mine[i]) this.emit(['R', mine[i].id]); /* älteste Geschosse weichen */
+    const c = Math.cos(a), q = Math.sin(a), mx = s.r + 4 + z * 2;
+    for (let i = 0; i < d.n; i++) {
+      const u = d.n > 1 ? i / (d.n - 1) - 0.5 : 0; let b = a, off = 0, v = d.spd;
+      if (d.pat === 'facher') b += u * 2 * d.spread; else if (d.pat === 'neben') off = u * Math.min(34, 9 * z * (d.n - 1) + 1); else if (d.pat === 'rund') b += i / d.n * 6.283 + (R() - 0.5) * d.spread; else { b += (R() - 0.5) * 2 * d.spread; if (d.n > 1) v *= 0.88 + R() * 0.24; }
+      this.shoot(d.shot, s, s.x + Math.cos(d.pat === 'rund' ? b : a) * mx - q * off, s.y + Math.sin(d.pat === 'rund' ? b : a) * mx + c * off, Math.cos(b) * v + s.vx * 0.35, Math.sin(b) * v + s.vy * 0.35);
+    }
+    if (d.kick) this.emit(['I', s.id, rnd(-c * d.kick), rnd(-q * d.kick)]);
+  }
+
+  hitThing(h, d, by) { h.hp -= d; if (h.hp <= 0 && !h.dead) this.pop(h); }
 
   /* ---------- Waffen ---------- */
   shoot(kind, s, x, y, vx, vy, life) { this.emit(['S', this.uid++, kind, s.kind ? s.o : s.id, s.team, rnd(x), rnd(y), rnd(vx), rnd(vy), life ? rnd(life, 100) : 0]); }
@@ -251,7 +280,7 @@ class Game {
           if (Math.abs(df) < bd && this.world.los(s.x, s.y, o.x, o.y)) { bd = Math.abs(df); a = s.a + df * 0.85; }
         }
       }
-      for (let i = 0; i < m.n; i++) {
+      if (m.own) this.volley(s, m, a); else for (let i = 0; i < m.n; i++) {
         const off = m.side ? (i ? 1 : -1) * m.side : 0, b = a + (R() - 0.5) * m.spread * 2, v = m.spd * (1 + (R() - 0.5) * 2 * (m.vary || 0));
         this.shoot(m.shot, s, s.x + Math.cos(s.a) * mx - Math.sin(s.a) * off, s.y + Math.sin(s.a) * mx + Math.cos(s.a) * off, Math.cos(b) * v + s.vx * 0.35, Math.sin(b) * v + s.vy * 0.35);
       }
@@ -267,6 +296,7 @@ class Game {
   }
 
   special(s, d) {
+    if (d.own) { this.volley(s, d, s.a); return; }
     const c = Math.cos(s.a), q = Math.sin(s.a), mx = s.r + 6, x = s.x + c * mx, y = s.y + q * mx, R = Math.random;
     const go = (kind, spd, a = s.a, inh = 0.5) => this.shoot(kind, s, x, y, Math.cos(a) * spd + s.vx * inh, Math.sin(a) * spd + s.vy * inh);
     if (d.id === 'mine') this.shoot('mine', s, s.x - c * mx, s.y - q * mx, -c * d.spd + s.vx * 0.3, -q * d.spd + s.vy * 0.3);
@@ -304,14 +334,16 @@ class Game {
       if (h.t > h.life) {
         if (!auth) { h.hold = 0.01; continue; }
         if (h.kind === 'splitter') this.split(h);
-        else if (k.ex) this.boom(h.x, h.y, k, h.o, h.team, h.id, NAMES[h.kind]); else this.emit(['R', h.id]);
+        else if (k.ex || k.own) this.pop(h); else this.emit(['R', h.id]);
         continue;
       }
       if (k.arm || k.burn || h.kind === 'turm' || h.kind === 'drohne' || h.kind === 'loch') if (this.think(h)) continue;
       if (h.stuck) { if (!w.solid(h.x + h.nx * -8, h.y + h.ny * -8) && !w.solid(h.x, h.y + 8)) h.stuck = false; else continue; }
       const wet = this.lv.liquid && h.y > w.liquidY;
-      if (wet && this.lv.liquid === 'lava' && auth && h.kind !== 'drohne') { if (k.sr) this.boom(h.x, h.y, k, h.o, h.team, h.id, NAMES[h.kind]); else this.emit(['R', h.id]); continue; }
+      if (wet && this.lv.liquid === 'lava' && auth && h.kind !== 'drohne') { if (k.sr || k.own) this.pop(h); else this.emit(['R', h.id]); continue; }
       h.vy += GRAV * this.lv.g * k.g * 1.5 * DT;
+      if (k.wave) { const q = Math.cos(h.t * 12) * k.wave * 12 * DT, c = Math.cos(q), u = Math.sin(q), x = h.vx; h.vx = x * c - h.vy * u; h.vy = x * u + h.vy * c; h.a += q; }
+      if (k.own && !k.home) h.a = Math.atan2(h.vy, h.vx);
       if (k.acc) {
         if (k.home) { const o = this.target(h.x, h.y, h.team, 460, false); if (o) { const d = angDiff(Math.atan2(o.y - h.y, o.x - h.x), h.a); h.a += clamp(d, -k.home * DT, k.home * DT); } }
         const v = Math.min(k.vmax, Math.hypot(h.vx, h.vy) + k.acc * DT); h.vx = Math.cos(h.a) * v; h.vy = Math.sin(h.a) * v;
@@ -323,7 +355,7 @@ class Game {
         const ox = h.x, oy = h.y; h.x += h.vx * DT / n; h.y += h.vy * DT / n;
         const m = h.kind === 'drohne' ? 0 : w.solid(h.x, h.y);
         if (m) {
-          if (k.dig && !isHard(m)) { if (h.t - (h.dg || -1) > 0.03) { h.dg = h.t; if (auth) this.emit(['C', rnd(h.x), rnd(h.y), k.dig]); else w.carve(h.x, h.y, k.dig); } h.x = ox + (h.x - ox) * 0.75; h.y = oy + (h.y - oy) * 0.75; continue; }
+          if (k.dig && !isHard(m)) { if (h.t - (h.dg || -1) > (k.own ? 0.05 : 0.03)) { h.dg = h.t; if (auth) this.emit(['C', rnd(h.x), rnd(h.y), k.dig]); else w.carve(h.x, h.y, k.dig); } h.x = ox + (h.x - ox) * 0.75; h.y = oy + (h.y - oy) * 0.75; continue; }
           if (k.bounce || k.stick) {
             const hx = w.solid(h.x, oy), hy = w.solid(ox, h.y); h.x = ox; h.y = oy;
             if (k.stick) {
@@ -331,13 +363,14 @@ class Game {
               const l = Math.hypot(nx, ny) || 1; h.nx = nx / l; h.ny = ny / l || -1; h.stuck = true; h.vx = h.vy = 0; h.a = Math.atan2(h.ny, h.nx); gone = true; break;
             }
             if (hx) h.vx *= -k.bounce; if (hy) h.vy *= -k.bounce; if (!hx && !hy) { h.vx *= -k.bounce; h.vy *= -k.bounce; }
-            h.vx *= 0.96; h.vy *= 0.96; if (sp > 60) this.fx.push(['p', h.x, h.y]); break;
+            h.vx *= 0.96; h.vy *= 0.96; h.a = Math.atan2(h.vy, h.vx); if (sp > 60) this.fx.push(['p', h.x, h.y]); break;
           }
           gone = true;
           if (!auth) { h.hold = 0.01; break; }
-          if (k.dirt) { this.emit(['R', h.id]); this.emit(['D', rnd(ox), rnd(oy), k.dirt]); }
+          if (k.own) this.pop(h, ox, oy);
+          else if (k.dirt) { this.emit(['R', h.id]); this.emit(['D', rnd(ox), rnd(oy), k.dirt]); }
           else if (h.kind === 'splitter') this.split(h);
-          else this.boom(h.x, h.y, k, h.o, h.team, h.id, NAMES[h.kind]);
+          else this.pop(h);
           break;
         }
         if (!auth || !k.r || k.arm || h.kind === 'turm' || h.kind === 'drohne') continue;
@@ -347,14 +380,15 @@ class Game {
           if (dx * dx + dy * dy > rr * rr) continue;
           if (k.burn) continue;
           gone = true;
-          if (k.dmg) this.hurt(s, k.dmg, h.o, NAMES[h.kind], h.x, h.y);
-          if (k.dirt) { this.emit(['R', h.id]); this.emit(['D', rnd(h.x), rnd(h.y), k.dirt]); }
+          if (k.dmg) this.hurt(s, k.dmg, h.o, this.nm(h), h.x, h.y);
+          if (k.own) { if (k.dmg && !k.push && s.alive && s.inv <= 0) this.emit(['I', s.id, rnd(h.vx * k.dmg * 0.006), rnd(h.vy * k.dmg * 0.006)]); this.pop(h); }
+          else if (k.dirt) { this.emit(['R', h.id]); this.emit(['D', rnd(h.x), rnd(h.y), k.dirt]); }
           else if (h.kind === 'splitter') this.split(h);
-          else { if (k.dmg && s.alive && s.inv <= 0) this.emit(['I', s.id, rnd(h.vx * k.dmg * 0.006), rnd(h.vy * k.dmg * 0.006)]); this.boom(h.x, h.y, k, h.o, h.team, h.id, NAMES[h.kind]); }
+          else { if (k.dmg && s.alive && s.inv <= 0) this.emit(['I', s.id, rnd(h.vx * k.dmg * 0.006), rnd(h.vy * k.dmg * 0.006)]); this.pop(h); }
           break;
         }
         if (!gone && !k.burn) for (const o of this.shots) if (o.hp > 0 && o.team !== h.team && Math.abs(o.x - h.x) < 9 && Math.abs(o.y - h.y) < 9) {
-          this.hitThing(o, k.dmg, h.o); this.boom(h.x, h.y, k, h.o, h.team, h.id, NAMES[h.kind]); gone = true; break;
+          this.hitThing(o, k.dmg, h.o); this.pop(h); gone = true; break;
         }
       }
     }
@@ -372,7 +406,7 @@ class Game {
   think(h) {
     const k = h.k, auth = this.host;
     if (k.arm) {
-      if (auth && h.stuck && h.t > k.arm) for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < k.prox) { this.boom(h.x, h.y, k, h.o, h.team, h.id, NAMES.mine); return true; }
+      if (auth && h.stuck && h.t > k.arm) for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < k.prox) { this.pop(h); return true; }
     } else if (k.burn) {
       if (auth) for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + 7) this.hurt(s, k.burn * DT, h.o, NAMES.feuer);
     } else if (h.kind === 'loch') {

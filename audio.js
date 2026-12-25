@@ -23,11 +23,11 @@ const Sound = {
     const a = this.ac, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + l);
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + l); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + l);
   },
-  play(n, v = 1) {
+  play(n, v = 1, p = 1) {
     if (!n || !this.on || !this.ac || this.ac.state !== 'running' || v < 0.04) return;
     const t = this.ac.currentTime, gap = { mg: 0.05, tick: 0.05, feuer: 0.09, schrot: 0.09, laser: 0.06, pop: 0.05, boom: 0.06, hit: 0.08 }[n] || 0.03;
     if (t - (this.last[n] || -1) < gap) return; this.last[n] = t;
-    const h = (...a) => this.hush(a[0], a[1] * v, t + (a[5] || 0), a[2], a[3], a[4]), o = (l, g, f0, f1, ty, d = 0) => this.tone(l, g * v, t + d, f0, f1, ty);
+    const h = (...a) => this.hush(a[0], a[1] * v, t + (a[5] || 0), a[2] * p, a[3] * p, a[4]), o = (l, g, f0, f1, ty, d = 0) => this.tone(l, g * v, t + d, f0 * p, f1 * p, ty);
     switch (n) {
       case 'mg': h(0.07, 0.3, 3200, 500); o(0.05, 0.1, 320, 90); break;
       case 'laser': o(0.13, 0.13, 1500, 260, 'sawtooth'); break;

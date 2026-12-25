@@ -24,6 +24,8 @@ Beides ist kostenlos und ohne Verfügbarkeitsgarantie.
 | `world.js` | Höhlen erzeugen, Krater, Wegenetz, Felsbild |
 | `welt.js` | eigene Welten: Materialien, Bauplan, Prüfung, Welten-Code |
 | `editor.js` | Welten-Editor |
+| `waffen.js` | eigene Waffen: Bauplan, Prüfung, Stärke-Rechnung, Zufall, Zeichnen |
+| `waffeneditor.js` | Waffen-Editor mit Schießstand |
 | `sim.js` | Physik, Waffen, Bots, Regeln, Abgleich zwischen den Geräten |
 | `render.js` | Zeichnen, Partikel, Anzeigen |
 | `audio.js` | erzeugte Klänge |

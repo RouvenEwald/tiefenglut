@@ -5,21 +5,28 @@
   const inClaude = !!window.claude || /claude/.test(location.hostname);
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('tg-' + k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('tg-' + k, JSON.stringify(v)); } catch (e) {} } };
   const seed = () => Math.random() * 4294967295 >>> 0;
-  const fix = m => ({ name: String(m.name || 'Pilot').slice(0, 12), ship: byId(SHIPS, m.ship).id, main: byId(MAINS, m.main).id, sp: [byId(SPECIALS, (m.sp || [])[0]).id, byId(SPECIALS, (m.sp || [])[1]).id] });
+  /* Pilot prüfen. Eigene Waffen reisen als Bauplan mit, aber nur die gewählten */
+  const fix = m => {
+    const l = (Array.isArray(m.guns) ? m.guns : []).slice(0, 60).map(fixGun).filter(Boolean), one = (list, id, slot) => l.some(g => g.id === id && g.slot === slot) ? id : byId(list, id).id, sp = m.sp || [];
+    const r = { name: String(m.name || 'Pilot').slice(0, 12), ship: byId(SHIPS, m.ship).id, main: one(MAINS, m.main, 'main'), sp: [one(SPECIALS, sp[0], 'spec'), one(SPECIALS, sp[1], 'spec')] };
+    if (r.sp[0] === r.sp[1]) r.sp[1] = SPECIALS.find(s => s.id !== r.sp[0]).id; r.guns = l.filter((g, i) => (g.id === r.main || r.sp.includes(g.id)) && l.findIndex(q => q.id === g.id) === i); return r;
+  };
+  const guns = (Array.isArray(store.get('guns', [])) ? store.get('guns', []) : []).map(fixGun).filter(Boolean).slice(0, 60);
 
-  const my = fix(store.get('me', { name: 'Pilot ' + (1 + Math.random() * 89 | 0), ship: 'falke', main: 'mg', sp: ['rakete', 'granate'] }));
-  const set = Object.assign({ mode: 'duell', level: 'kristall', diff: 0, goal: 5, bots: 1 }, store.get('set', {})); set.seed = seed();
+  const my = fix({ ...store.get('me', { name: 'Pilot ' + (1 + Math.random() * 89 | 0), ship: 'falke', main: 'mg', sp: ['rakete', 'granate'] }), guns });
+  const fresh = () => Object.assign(my, fix({ ...my, guns })); /* Auswahl an die gespeicherten Waffen angleichen */
+  const set = Object.assign({ mode: 'duell', level: 'kristall', diff: 0, goal: 5, bots: 1, fair: 1 }, store.get('set', {})); set.seed = seed();
   let mate = null, mateReady = false, ready = false, net = null, role = null; /* null | host | gast */
   let G = null, state = 'title', paused = false, waiting = false, gen = 0, ack = 0, sent = 0, cfgNow = null, attract = true, ended = false, acc = 0, lastT = 0;
   const view = new View($('cv'));
   window.TG = { get G() { return G; }, get net() { return net; }, view, set, my }; /* für Tests und zum Basteln */
 
   /* ---------- Bildschirme ---------- */
-  const screens = ['title', 'duo', 'setup', 'help', 'welten', 'welt'];
+  const screens = ['title', 'duo', 'setup', 'help', 'welten', 'welt', 'waffen', 'waffe'];
   function show(s) {
     state = s; for (const k of screens) $(k).hidden = k !== s;
     $('pause-b').hidden = s !== 'play'; $('pause').hidden = true; $('end').hidden = true; paused = false; Sound.thrust(0);
-    if (s === 'setup') drawSetup(); if (s === 'welten') drawWorlds(); if (s === 'title' && attract && !G) toAttract();
+    if (s === 'setup') drawSetup(); if (s === 'welten') drawWorlds(); if (s === 'waffen') drawGuns(); if (s === 'title' && attract && !G) toAttract();
   }
   const wait = t => { $('wait').hidden = !t; $('wait-t').textContent = t || ''; };
   const note = t => { $('note').textContent = t || ''; };
@@ -41,7 +48,7 @@
   function opts() {
     const seg = (lab, key, list) => `<div class="lab" style="margin-top:14px">${lab}</div><div class="seg">${list.map(([v, t]) => `<button data-k="${key}" data-v="${v}" aria-pressed="${set[key] === v}">${t}</button>`).join('')}</div>`;
     const solo = !role;
-    $('opts').innerHTML = (set.mode === 'duell' ? seg(solo ? 'Gegner' : 'Bots als Mitspieler', 'bots', solo ? [[1, 'Ein Bot'], [2, 'Zwei'], [3, 'Drei']] : [[0, 'Keine'], [1, 'Einer'], [2, 'Zwei'], [3, 'Drei']]) + seg('Gewonnen hat, wer zuerst so oft trifft', 'goal', [[3, '3'], [5, '5'], [10, '10'], [15, '15']]) : '') + (set.mode === 'wellen' || set.bots ? seg('Stärke der Bots', 'diff', DIFFS.map(d => [d.id, d.name])) : '');
+    $('opts').innerHTML = (set.mode === 'duell' ? seg(solo ? 'Gegner' : 'Bots als Mitspieler', 'bots', solo ? [[1, 'Ein Bot'], [2, 'Zwei'], [3, 'Drei']] : [[0, 'Keine'], [1, 'Einer'], [2, 'Zwei'], [3, 'Drei']]) + seg('Gewonnen hat, wer zuerst so oft trifft', 'goal', [[3, '3'], [5, '5'], [10, '10'], [15, '15']]) : '') + (set.mode === 'wellen' || set.bots ? seg('Stärke der Bots', 'diff', DIFFS.map(d => [d.id, d.name])) : '') + seg('Eigene Waffen', 'fair', [[1, 'Ausgeglichen'], [0, 'Ohne Grenzen']]);
     for (const b of $('opts').querySelectorAll('button')) b.onclick = () => { set[b.dataset.k] = +b.dataset.v; Sound.play('klick'); changed(); };
   }
   function drawSetup() {
@@ -55,6 +62,11 @@
     for (const b of $('modes').children) pressed(b, b.dataset.id === set.mode);
     for (const b of [...$('levels').children, ...$('own').querySelectorAll('button')]) pressed(b, b.dataset.id === set.level);
     for (const b of $('ships').children) pressed(b, b.dataset.id === my.ship);
+    fresh(); $('gun-e').hidden = !!role;
+    for (const [box, slot] of [['mains', 'main'], ['specs', 'spec']]) {
+      for (const b of $(box).querySelectorAll('.own')) b.remove();
+      for (const g of guns) if (g.slot === slot) { const b = gunCard(g); b.classList.add('own'); b.onclick = () => { Sound.play('klick'); if (slot === 'main') my.main = g.id; else if (!my.sp.includes(g.id)) my.sp = [my.sp[1], g.id]; picked(); }; $(box).append(b); }
+    }
     for (const b of $('mains').children) pressed(b, b.dataset.id === my.main);
     for (const b of $('specs').children) pressed(b, my.sp.includes(b.dataset.id));
     const col = COLORS[role === 'gast' ? 1 : 0];
@@ -81,8 +93,8 @@
       if (thumbMap.size > 60) thumbMap.delete(thumbMap.keys().next().value); thumbMap.set(key, im); paint(b, im); setTimeout(next, 30);
     }; setTimeout(next, 60);
   }
-  function changed() { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots }); if (role === 'host') sendLobby(); drawSetup(); }
-  function picked(q) { store.set('me', my); if (net) net.ctl({ k: 'wahl', me: my, ready }); if (!q) drawSetup(); }
+  function changed() { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots, fair: set.fair }); if (role === 'host') sendLobby(); drawSetup(); }
+  function picked(q) { fresh(); store.set('me', { ...my, guns: [] }); if (net) net.ctl({ k: 'wahl', me: my, ready }); if (!q) drawSetup(); }
   const sendLobby = () => { if (!net) return; set.own = worlds.find(w => w.id === set.level) || null; net.ctl({ k: 'lobby', set, me: my }); };
   $('reroll').onclick = () => { set.seed = seed(); changed(); };
   const tab = n => { [...$('tabs').children].forEach((b, i) => b.setAttribute('aria-selected', i === n)); for (let i = 0; i < 3; i++) $('p' + i).hidden = i !== n; $('panes').scrollTop = 0; };
@@ -112,9 +124,33 @@
   $('w-new').onclick = () => { Sound.init(); Sound.play('klick'); if (worlds.length >= 40) { wnote('40 Welten sind das Maximum. Lösch erst eine.'); return; } const w = newWorld('Meine Welt ' + (worlds.length + 1)); rollWorld(w); wnote(''); show('welt'); editor.open(w); };
   $('w-load').onclick = async () => { const w = await codeToWorld($('w-code').value); if (!w) { wnote('Das ist kein gültiger Welten-Code.'); return; } if (worlds.some(x => x.id === w.id)) w.id = uid(); worlds.unshift(w); worlds.length = Math.min(40, worlds.length); saveWorlds(); $('w-code').value = ''; wnote('„' + w.name + '“ ist geladen.'); drawWorlds(); };
   const keepWorld = s => { const w = fixWorld(s), i = worlds.findIndex(x => x.id === w.id); if (i < 0) worlds.unshift(w); else worlds[i] = w; saveWorlds(); set.level = w.id; changedQuiet(); };
-  const changedQuiet = () => { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots }); };
-  function testWorld(s) { keepWorld(s); testing = true; begin({ level: s.id, own: s, seed: s.seed, mode: 'duell', goal: 5, bots: 1, diff: 0, players: [{ ...my }] }); }
+  const changedQuiet = () => { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots, fair: set.fair }); };
+  function testWorld(s) { keepWorld(s); testing = 'welt'; begin({ level: s.id, own: s, seed: s.seed, mode: 'duell', goal: 5, bots: 1, diff: 0, players: [{ ...my }] }); }
   const editor = new Editor({ click: () => { Sound.init(); Sound.play('klick'); }, close: s => { keepWorld(s); show('welten'); }, test: testWorld }); TG.editor = editor;
+
+  /* ---------- Eigene Waffen ---------- */
+  const gnote = t => { $('g-note').textContent = t || ''; };
+  const what = g => g.stick ? 'Mine' : [g.n > 1 ? g.n + ' Geschosse' : '', g.home ? 'Zielsuche' : '', g.bounce ? 'prallt ab' : '', g.dig ? 'bohrt' : '', g.burst ? 'Splitter' : '', g.eff ? EFFS.find(e => e[0] === g.eff)[1] : ''].filter(Boolean).slice(0, 2).join(', ') || (g.sd ? 'Explosiv' : 'Direkttreffer');
+  function gunCard(g) { const b = document.createElement('button'), c = document.createElement('canvas'), s = document.createElement('span'), i = document.createElement('small'), x = c.getContext('2d'); b.className = 'pickbox'; b.dataset.id = g.id; c.width = c.height = 114; x.translate(57, 57); weaponIcon(x, { own: g }, 96); s.textContent = g.name; i.textContent = what(g) + ' · Stärke ' + gunPower(g); s.append(i); b.append(c, s); return b; }
+  function saveGuns() { store.set('guns', guns); fresh(); store.set('me', { ...my, guns: [] }); const ok = store.get('guns', []).length === guns.length; if (!ok) gnote('Der Speicher dieses Browsers ist voll oder gesperrt. Sichere die Waffe über „Code teilen“.'); return ok; }
+  function drawGuns() {
+    const L = $('g-list'); L.textContent = '';
+    for (const g of guns) {
+      const d = document.createElement('div'), b = gunCard(g), r = document.createElement('div'); d.className = 'wcard'; r.className = 'wact'; b.onclick = () => { Sound.play('klick'); show('waffe'); gunEd.open(g); };
+      const act = (t, f) => { const a = document.createElement('button'); a.textContent = t; a.onclick = () => { Sound.play('klick'); f(a); }; r.append(a); };
+      act('Code teilen', async () => { const code = await gunToCode(g); try { if (navigator.share) { await navigator.share({ title: g.name, text: code }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(code); gnote('Code von „' + g.name + '“ kopiert.'); } catch (e) { $('g-code').value = code; gnote('Der Code steht unten im Feld. Markier und kopier ihn dort.'); } });
+      act('Kopie', () => { const k = fixGun(g); k.id = 'g' + uid().slice(1); k.name = (g.name + ' 2').slice(0, 16); guns.unshift(k); guns.length = Math.min(60, guns.length); saveGuns(); drawGuns(); });
+      act('Löschen', a => { if (a.dataset.s) { guns.splice(guns.indexOf(g), 1); saveGuns(); drawGuns(); } else { a.dataset.s = 1; a.textContent = 'Wirklich?'; setTimeout(() => { delete a.dataset.s; a.textContent = 'Löschen'; }, 2600); } });
+      d.append(b, r); L.append(d);
+    }
+  }
+  const keepGun = s => { const g = fixGun(s), i = guns.findIndex(x => x.id === g.id); if (i < 0) guns.unshift(g); else guns[i] = g; saveGuns(); return g; };
+  function testGun(s) { const g = keepGun(s), p = { ...my, guns: [g, ...my.guns] }; if (g.slot === 'main') p.main = g.id; else p.sp = [g.id, my.sp.find(i => i !== g.id)]; testing = 'waffe'; begin({ level: 'pilz', seed: seed(), mode: 'duell', goal: 5, bots: 1, diff: 0, fair: set.fair, players: [p] }); }
+  const gunEd = new GunEditor({ ship: () => my.ship, click: () => { Sound.init(); Sound.play('klick'); }, close: s => { keepGun(s); show('waffen'); }, test: testGun }); TG.gunEd = gunEd; TG.guns = guns;
+  const newG = slot => { Sound.init(); Sound.play('klick'); if (guns.length >= 60) { gnote('60 Waffen sind das Maximum. Lösch erst eine.'); return; } const g = newGun(slot); rollGun(g, slot); gnote(''); show('waffe'); gunEd.open(g, false); };
+  $('g-new').onclick = () => newG('main'); $('g-new2').onclick = () => newG('spec'); $('gun-e').onclick = () => { Sound.init(); show('waffen'); }; $('waffen-back').onclick = () => show('title');
+  $('g-load').onclick = async () => { const g = await codeToGun($('g-code').value); if (!g) { gnote('Das ist kein gültiger Waffen-Code.'); return; } if (guns.some(x => x.id === g.id)) g.id = 'g' + uid().slice(1); guns.unshift(g); guns.length = Math.min(60, guns.length); saveGuns(); $('g-code').value = ''; gnote('„' + g.name + '“ ist geladen.'); drawGuns(); };
+  for (const b of document.querySelectorAll('.edtabs button')) b.onclick = () => { Sound.play('klick'); show(b.dataset.s); };
 
   /* ---------- Titel, Verbindung ---------- */
   $('b-solo').onclick = () => { Sound.init(); show('setup'); };
@@ -169,7 +205,7 @@
         mate = fix(m.me); mateReady = false;
         if (state === 'play' && cfgNow) net.ctl({ k: 'start', cfg: cfgNow }); else { sendLobby(); show('setup'); }
         break;
-      case 'lobby': if (role !== 'gast') return; { const s = m.set || {}; set.mode = s.mode === 'wellen' ? 'wellen' : 'duell'; set.own = fixWorld(s.own); set.level = set.own ? set.own.id : byId(LEVELS, s.level).id; for (const k of ['diff', 'goal', 'bots', 'seed']) set[k] = Number(s[k]) || 0; mate = fix(m.me || {}); if (state !== 'setup') { ready = false; if (state === 'play') toAttract(); show('setup'); } else drawSetup(); } break;
+      case 'lobby': if (role !== 'gast') return; { const s = m.set || {}; set.mode = s.mode === 'wellen' ? 'wellen' : 'duell'; set.own = fixWorld(s.own); set.level = set.own ? set.own.id : byId(LEVELS, s.level).id; for (const k of ['diff', 'goal', 'bots', 'seed', 'fair']) set[k] = Number(s[k]) || 0; mate = fix(m.me || {}); if (state !== 'setup') { ready = false; if (state === 'play') toAttract(); show('setup'); } else drawSetup(); } break;
       case 'wahl': if (role === 'host') { mate = fix(m.me || {}); mateReady = !!m.ready; if (state === 'setup') drawSetup(); } break;
       case 'start': if (role === 'gast') { mate = fix(m.cfg.players[0] || {}); begin(m.cfg); } break;
       case 'geladen': if (role === 'host' && G && state === 'play') { gen++; ack = 0; G.resync(); net.ctl({ k: 'los', g: gen }); waiting = false; view.hold = false; wait(''); } break;
@@ -185,14 +221,14 @@
   /* ---------- Spielablauf ---------- */
   function start() {
     const players = [{ ...my }]; if (role === 'host') players.push({ ...mate });
-    const cfg = { level: set.level, own: set.own || null, seed: set.seed, mode: set.mode, goal: set.goal, bots: set.bots, diff: set.diff, players };
+    const cfg = { level: set.level, own: set.own || null, seed: set.seed, mode: set.mode, goal: set.goal, bots: set.bots, diff: set.diff, fair: set.fair, players };
     if (role === 'host') net.ctl({ k: 'start', cfg });
     begin(cfg);
   }
   function drop() { if (!G) return; const w = G.world; for (const c of [w.canvas, w.back, w.mini]) if (c) c.width = c.height = 0; G = null; }
   function begin(cfg) {
     const own = cfg.own ? fixWorld(cfg.own) : null;
-    cfg = { level: own ? own.id : byId(LEVELS, cfg.level).id, own, seed: cfg.seed >>> 0, mode: cfg.mode === 'wellen' ? 'wellen' : 'duell', goal: clamp(cfg.goal | 0, 1, 50), bots: clamp(cfg.bots | 0, 0, 3), diff: clamp(cfg.diff | 0, 0, 2), players: cfg.players.slice(0, 2).map(fix) };
+    cfg = { level: own ? own.id : byId(LEVELS, cfg.level).id, own, seed: cfg.seed >>> 0, mode: cfg.mode === 'wellen' ? 'wellen' : 'duell', goal: clamp(cfg.goal | 0, 1, 50), bots: clamp(cfg.bots | 0, 0, 3), diff: clamp(cfg.diff | 0, 0, 2), fair: cfg.fair === 0 ? 0 : 1, players: cfg.players.slice(0, 2).map(fix) };
     cfgNow = cfg; show('play'); attract = false; ended = false; wait('Grabe die Höhle …'); $('wait-x').hidden = true; waiting = true; view.hold = true; drop();
     setTimeout(() => {
       G = new Game(cfg, role === 'gast' ? 2 : 1, role !== 'gast'); G.world.paint();
@@ -203,7 +239,7 @@
       else { waiting = false; view.hold = false; wait(''); }
     }, 60);
   }
-  let attractT = 0, testing = false;
+  let attractT = 0, testing = '';
   function toAttract() {
     attract = true; drop(); clearTimeout(attractT); if (testing) return;
     attractT = setTimeout(() => { if (!attract || G) return; const l = LEVELS[Math.random() * LEVELS.length | 0].id; G = new Game({ level: l, seed: seed(), mode: 'duell', goal: 999, bots: 3, diff: 1, players: [] }, 0, true); G.wait = 0; G.world.paint(); view.star = null; Object.assign(view, { parts: [], arcs: [], feed: [], msg: null }); }, 50);
@@ -218,12 +254,12 @@
     $('e-menu').textContent = testing ? 'Zurück zum Editor' : 'Andere Einstellungen'; $('e-again').hidden = role === 'gast'; $('e-menu').hidden = role === 'gast'; if (role === 'gast') $('end-t').textContent += ' ' + (mate ? mate.name : 'Der Gastgeber') + ' entscheidet, wie es weitergeht.';
     Sound.play(won ? 'sieg' : 'aus', 1); $('pause').hidden = true; $('end').hidden = false;
   }
-  $('e-again').onclick = () => { if (testing) { testWorld(editor.s); return; } set.seed = seed(); start(); };
+  $('e-again').onclick = () => { if (testing) { testing === 'welt' ? testWorld(editor.s) : testGun(gunEd.s); return; } set.seed = seed(); start(); };
   $('e-menu').onclick = () => { if (testing) { backToEditor(); return; } if (role === 'host') { mateReady = false; sendLobby(); } toAttract(); show('setup'); };
   $('pause-b').onclick = () => { if (ended) return; paused = !role; $('pause-t').textContent = role ? 'Das Spiel läuft auf beiden Geräten weiter.' : ''; $('p-end').textContent = testing ? 'Zurück zum Editor' : 'Spiel verlassen'; $('pause').hidden = false; ctl.reset(); Sound.thrust(0); };
   $('p-go').onclick = () => { paused = false; $('pause').hidden = true; lastT = performance.now(); };
   $('p-snd').onclick = () => { Sound.on = !Sound.on; $('p-snd').textContent = Sound.on ? 'Ton aus' : 'Ton an'; Sound.thrust(0); };
-  const backToEditor = () => { toAttract(); testing = false; show('welt'); editor.resume(); };
+  const backToEditor = () => { const t = testing; toAttract(); testing = ''; show(t); (t === 'welt' ? editor : gunEd).resume(); };
   $('p-end').onclick = $('wait-x').onclick = () => { if (testing) { backToEditor(); return; } const duo = !!role; leave(); if (!attract) toAttract(); show(duo ? 'title' : 'setup'); };
 
   let lock = null; async function awake() { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request('screen'); } catch (e) {} }
@@ -279,7 +315,8 @@
     for (const { id } of ITEMS) {
       const b = ctl.box[id], d = hand[id]; Object.assign(d.style, { left: b.x - b.w / 2 + 'px', top: b.y - b.h / 2 + 'px', width: b.w + 'px', height: b.h + 'px' }); d.classList.toggle('on', id === sel);
       const w = { fire: my.main, s1: my.sp[0], s2: my.sp[1] }[id], cv = d.firstChild; cv.hidden = !w;
-      if (w) { const n = Math.round(b.w * 2); if (cv.width !== n || cv.dataset.w !== w) { cv.width = cv.height = n; cv.dataset.w = w; const c = cv.getContext('2d'); c.translate(n / 2, n / 2); weaponIcon(c, w, n * 0.46); } }
+      const own = w && guns.find(g => g.id === w);
+      if (w) { const n = Math.round(b.w * 2); if (cv.width !== n || cv.dataset.w !== w) { cv.width = cv.height = n; cv.dataset.w = w; const c = cv.getContext('2d'); c.translate(n / 2, n / 2); weaponIcon(c, own ? { own } : w, n * 0.46); } }
     }
     /* Überschneidungen melden, denn dann trifft der Daumen das Falsche */
     const T = ['stick', 'fire', 's1', 's2', 'pause'], bad = []; for (const { id } of ITEMS) hand[id].classList.remove('bad');
@@ -300,7 +337,7 @@
     requestAnimationFrame(loop); const dt = clamp((now - lastT) / 1000 || 0, 0, 0.1); lastT = now;
     if (!$('einst').hidden) { if ($('edit').hidden) tryout.tick(dt, view.big); if (attract || paused) return; }
     if (!G || !G.world.canvas) { if (state !== 'play') { view.c.setTransform(1, 0, 0, 1, 0, 0); view.c.fillStyle = '#1d1420'; view.c.fillRect(0, 0, view.cv.width, view.cv.height); } return; }
-    if (state === 'setup' || state === 'welten' || state === 'welt') return; /* Menü deckt alles ab */
+    if (state === 'setup' || state === 'welten' || state === 'welt' || state === 'waffen') return; if (state === 'waffe') { gunEd.tick(dt); return; } /* Menü deckt alles ab */
     const run = attract || (!paused && !waiting);
     if (run) {
       if (!attract) { G.input = $('pause').hidden ? ctl.read() : { aim: null, turn: 0, th: false, f: 0 }; const me = G.my; Sound.thrust(me && me.alive && me.th ? 1 : 0); }

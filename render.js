@@ -40,7 +40,7 @@ function shipSprite(id, col) {
 /* ---------- weiche Lichtflecken ---------- */
 const glowCache = {};
 function glow(col) {
-  if (glowCache[col]) return glowCache[col];
+  if (glowCache[col]) return glowCache[col]; if (Object.keys(glowCache).length > 90) for (const k in glowCache) delete glowCache[k];
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), h = hex(col), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, rgb(mix(h, [255, 255, 255], 0.75))); g.addColorStop(0.22, rgb(h, 0.75)); g.addColorStop(0.55, rgb(h, 0.22)); g.addColorStop(1, rgb(h, 0));
   c.fillStyle = g; c.fillRect(0, 0, 64, 64); return glowCache[col] = cv;
@@ -83,6 +83,11 @@ function drawShot(c, kind, h, t, col) {
 }
 const ICONS = { mg: 'kugel', napalm: 'feuer' };
 function weaponIcon(c, id, size) {
+  if (id && id.own) { /* eigene Waffe */
+    const g = { ...id.own, size: clamp(id.own.size, 90, 125), glow: Math.min(55, id.own.glow) }, k = { own: g }; c.save(); c.scale(size / 19, size / 19); if (!['stern', 'klinge', 'herz', 'kugel'].includes(g.form)) c.rotate(-0.45);
+    const l = g.n > 3 ? [[-5, 0], [3, -5], [3, 5]] : g.n > 1 ? [[0, -3.8], [0, 3.8]] : [[0, 0]]; for (const [x, y] of l) { c.save(); c.translate(x, y); if (l.length > 1) c.scale(0.7, 0.7); drawGun(c, k, { t: 0.2, a: 0 }, 0.05); c.restore(); } c.restore(); return;
+  }
+  id = id.id || id;
   const kind = ICONS[id] || id, h = { t: 0.2, life: 1.2, a: 0, g: -0.5, k: SHOTS[kind] };
   c.save(); c.scale(size / 19, size / 19);
   if (id === 'mg') { for (const [x, y] of [[-6, 3], [0, 0], [6, -3]]) { c.save(); c.translate(x, y); c.rotate(-0.45); drawShot(c, 'kugel', h, 0, '#fff'); c.restore(); } }
@@ -120,6 +125,7 @@ class View {
     switch (e[0]) {
       case 'X': {
         const [, x, y, r, st] = e, n = near(x, y); if (!n) break;
+        if (typeof st === 'string') { const k = G.kinds[st]; if (k) gunImpact(this, G, k, x, y, r, n); break; }
         const rock = G.lv.rock;
         if (st === 0) { for (let i = 0; i < 3; i++) this.add(0, x, y, (R() - 0.5) * 120, (R() - 0.5) * 120 - 20, 0.22, 4, '#ffb347'); this.add(2, x, y, (R() - 0.5) * 90, -R() * 90, 0.5, 1.6, rock[2], 260); Sound.play('tick', n * 0.35); break; }
         const s = Math.max(12, r), big = st === 3 ? 1.6 : 1;
@@ -132,8 +138,9 @@ class View {
       }
       case 'S': {
         const n = near(e[5], e[6]), k = e[2]; if (!n) break;
+        const u = G.kinds[k]; if (u) { if (!u.small) { this.add(0, e[5], e[6], 0, 0, 0.08, 6 + u.own.size * 0.06 + u.own.glow * 0.05, u.own.c2); Sound.play(u.own.snd, n * 0.6, u.own.pitch / 100); } break; }
         if (k !== 'bombe') this.add(0, e[5], e[6], 0, 0, 0.07, k === 'feuer' ? 6 : 12, '#ffd08a');
-        Sound.play({ kugel: 'mg', laser: 'laser', schrot: 'schrot', plasma: 'plasma', turmkugel: 'mg', rakete: 'rakete', sucher: 'rakete', feuer: 'feuer', bohrer: 'rakete', loch: 'loch', bombe: '' }[k] ?? 'wurf', n * (k === 'schrot' ? 0.4 : 0.7), k); break;
+        Sound.play({ kugel: 'mg', laser: 'laser', schrot: 'schrot', plasma: 'plasma', turmkugel: 'mg', rakete: 'rakete', sucher: 'rakete', feuer: 'feuer', bohrer: 'rakete', loch: 'loch', bombe: '' }[k] ?? 'wurf', n * (k === 'schrot' ? 0.4 : 0.7)); break;
       }
       case 'H': {
         const s = G.ship(e[1]); for (let i = 0; i < 4; i++) this.add(0, e[3], e[4], (R() - 0.5) * 190, (R() - 0.5) * 190, 0.25, 4, '#ffd98a');
@@ -201,6 +208,7 @@ class View {
     for (const p of w.pads) if (vis(p.x, p.y, 60)) this.pad(p, t);
     for (const k of G.crates) if (vis(k.x, k.y)) this.crate(k, t);
     for (const h of G.shots) if (vis(h.x, h.y, 90) && !(h.hold > 0.05)) {
+      if (h.k.own) { drawTrail(this, c, h.k, h, dt); c.save(); c.translate(h.x, h.y); c.rotate(h.a); drawGun(c, h.k, h, t); c.restore(); continue; }
       const o = G.ship(h.o); c.save(); c.translate(h.x, h.y); if (!['granate', 'splitter', 'erde', 'drohne', 'feuer', 'loch'].includes(h.kind)) c.rotate(h.a); else if (h.kind === 'granate' || h.kind === 'splitter' || h.kind === 'erde') c.rotate(h.t * 7);
       drawShot(c, h.kind, h, t, o ? COLORS[o.col] : '#ff5a5a'); c.restore();
       if (Math.random() < dt * 40) { if (h.kind === 'rakete' || h.kind === 'bohrer') this.add(1, h.x - Math.cos(h.a) * 9, h.y - Math.sin(h.a) * 9, 0, -8, 0.7, 7, ''); else if (h.kind === 'sucher') this.add(0, h.x, h.y, 0, 0, 0.35, 5, '#9a5bff'); }
@@ -210,7 +218,7 @@ class View {
     this.particles(c, vis);
     c.globalCompositeOperation = 'lighter';
     for (const a of this.arcs) for (let q = 0; q < 2; q++) {
-      c.strokeStyle = q ? '#fff' : '#58b8ff'; c.lineWidth = q ? 1.3 : 4.5; c.globalAlpha = a.l / 0.28; c.beginPath();
+      c.strokeStyle = q ? '#fff' : a.c || '#58b8ff'; c.lineWidth = q ? 1.3 : 4.5; c.globalAlpha = a.l / 0.28; c.beginPath();
       for (let i = 0; i + 3 < a.p.length; i += 2) { const [ax, ay, bx, by] = a.p.slice(i, i + 4), n = 9; c.moveTo(ax, ay); for (let j = 1; j < n; j++) { const u = j / n; c.lineTo(ax + (bx - ax) * u + (Math.random() - 0.5) * 17, ay + (by - ay) * u + (Math.random() - 0.5) * 17); } c.lineTo(bx, by); } c.stroke();
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
@@ -350,8 +358,8 @@ class View {
       c.globalAlpha = al * (ok ? 1 : 0.6); c.fillStyle = dn ? 'rgba(255,95,69,.6)' : 'rgba(20,10,20,.5)'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
       c.lineWidth = 2.5; c.strokeStyle = i ? 'rgba(246,235,220,.55)' : '#ff5f45'; c.stroke();
       if (!ok) { c.strokeStyle = '#ffd166'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, -1.57, -1.57 + 6.283 * clamp(1 - w.rl / w.d.rl, 0, 1)); c.stroke(); }
-      c.save(); c.translate(b.x, b.y - (i ? 2 : 0)); c.globalAlpha = al * (ok ? 1 : 0.4); weaponIcon(c, i ? w.d.id : me.m.id, b.r * (i ? 0.95 : 0.85)); c.restore();
-      if (w && ok) { if (w.d.hold) { c.fillStyle = '#ffd166'; c.fillRect(b.x - 14, b.y + b.r * 0.62, 28 * w.n / w.d.ammo, 3); } else for (let j = 0; j < w.d.ammo; j++) { c.fillStyle = j < w.n ? '#ffd166' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(b.x + (j - (w.d.ammo - 1) / 2) * 8, b.y + b.r * 0.68, 2.5, 0, 7); c.fill(); } }
+      c.save(); c.translate(b.x, b.y - (i ? 2 : 0)); c.globalAlpha = al * (ok ? 1 : 0.4); weaponIcon(c, i ? w.d : me.m, b.r * (i ? 0.95 : 0.85)); c.restore();
+      if (w && ok) { if (w.d.hold || w.d.ammo > 6) { c.fillStyle = '#ffd166'; c.fillRect(b.x - 14, b.y + b.r * 0.62, 28 * w.n / w.d.ammo, 3); } else for (let j = 0; j < w.d.ammo; j++) { c.fillStyle = j < w.n ? '#ffd166' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(b.x + (j - (w.d.ammo - 1) / 2) * 8, b.y + b.r * 0.68, 2.5, 0, 7); c.fill(); } }
       if (w && G.t < 8 && G.wait <= 0 || w && G.wait > 0) { c.globalAlpha = 0.95; this.text(w.d.name, b.x + (i === 1 ? 6 : 0), b.y - b.r - 6, '700 11px Saira, sans-serif', '#f6ebdc', 'center'); }
       c.globalAlpha = 1;
     });
