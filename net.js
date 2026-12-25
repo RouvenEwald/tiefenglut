@@ -3,7 +3,7 @@
    Der öffentliche PeerJS-Vermittler bringt die Geräte nur zusammen, danach
    fließen die Spieldaten direkt. Zwei Kanäle: ctl (in Reihenfolge) und rt (Spielzustand). */
 
-const PRE = 'tiefenglut-v' + VERSION + '-';
+const PRE = 'tiefenglut-v1-'; /* bleibt gleich, damit verschiedene Versionen sich finden und melden können */
 
 class Net {
   constructor(on) { this.on = on; this.seen = 0; this.ping = 0; this.up = false; this.n = 0; this.dead = false; }
@@ -96,9 +96,17 @@ class Net {
   }
   got(m) {
     if (!m || typeof m !== 'object') return; this.seen = Date.now();
+    if (m.k === 'teil') {
+      if (m.i === 0) this.buf = []; if (!this.buf || m.i !== this.buf.length || m.n > 60 || typeof m.s !== 'string') { this.buf = null; return; }
+      this.buf.push(m.s); if (this.buf.length < m.n) return; try { m = JSON.parse(this.buf.join('')); } catch (e) { return; } this.buf = null;
+    }
     if (m.k === 'p') this.ctl({ k: 'q', t: m.t }); else if (m.k === 'q') this.ping = Date.now() - m.t; else this.on('msg', m);
   }
-  ctl(m) { if (this.c && this.c.open) this.c.send(m); }
+  /* Große Nachrichten (eigene Welten) in Stücken, der Kanal hält die Reihenfolge ein */
+  ctl(m) {
+    if (!this.c || !this.c.open) return; const s = JSON.stringify(m); if (s.length < 5000) { this.c.send(m); return; }
+    const n = Math.ceil(s.length / 4000); for (let i = 0; i < n; i++) this.c.send({ k: 'teil', i, n, s: s.slice(i * 4000, i * 4000 + 4000) });
+  }
   rt(m) {
     m.n = ++this.n; const c = this.r && this.r.open ? this.r : this.c; if (!c || !c.open) return;
     if (c.dataChannel && c.dataChannel.bufferedAmount > 60000) return; c.send(m);

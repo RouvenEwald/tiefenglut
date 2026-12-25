@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tiefenglut Höhlenflieger</title>
-<meta name="claude:search" content="Ein Höhlenflieger für iPhone und iPad im Stil der finnischen Caveflier-Klassiker. Man steuert ein Raumschiff mit Daumen-Joystick durch zerstörbare Höhlen und kämpft im Duell oder gemeinsam gegen Bots, mit sechs Schiffen, 16 Waffen und sechs Höhlen. Dunkle Grottenoptik mit glutroten Akzenten.">
+<meta name="claude:search" content="Ein Höhlenflieger für iPhone und iPad im Stil der finnischen Caveflier-Klassiker. Man steuert ein Raumschiff mit Daumen-Joystick durch zerstörbare Höhlen und kämpft im Duell oder gemeinsam gegen Bots, mit sechs Schiffen, 16 Waffen, sechs Höhlen und einem Editor für eigene Welten. Dunkle Grottenoptik mit glutroten Akzenten.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1d1420">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,7 +46,7 @@ p{margin:0}
 #title{display:flex;flex-direction:column;justify-content:flex-end;gap:14px;background:linear-gradient(to top,rgba(29,20,32,.97) 8%,rgba(29,20,32,.72) 42%,rgba(29,20,32,0) 78%)}
 #title h1{font-size:clamp(46px,14vw,92px);color:var(--ink);text-shadow:0 3px 0 #6e1f1a,0 8px 26px rgba(0,0,0,.6)}
 #title p{color:var(--ink);max-width:34ch;text-shadow:0 1px 6px #1d1420}
-#title .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:560px}
+#title .row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:560px}#title .row .btn:nth-child(n+3){padding:0 4px;font-size:16px}
 #title .row .btn:nth-child(-n+2){grid-column:1/-1}#title .row .btn:first-child{min-height:58px;font-size:20px}
 @media (orientation:landscape){#title{background:linear-gradient(to right,rgba(29,20,32,.97) 12%,rgba(29,20,32,.7) 40%,rgba(29,20,32,0) 72%);justify-content:center}#title .row{max-width:380px}#title h1{font-size:clamp(46px,9vw,96px)}}
 </style>
@@ -56,8 +56,9 @@ p{margin:0}
   <div class="row">
     <button class="btn hot" id="b-duo">Zu zweit spielen</button>
     <button class="btn" id="b-solo">Allein gegen Bots</button>
+    <button class="btn" id="b-edit">Editor</button>
     <button class="btn" id="b-opt">Steuerung</button>
-    <button class="btn" id="b-help">So fliegst du</button>
+    <button class="btn" id="b-help">Hilfe</button>
   </div>
 </section>
 
@@ -110,11 +111,12 @@ p{margin:0}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pickbox{text-align:left;padding:12px}
 .pickbox small{display:block;font-weight:500;font-size:14px;color:var(--dim);line-height:1.3;margin-top:2px}
-#levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-#levels .pickbox{padding:0 0 10px;overflow:hidden}
-#levels canvas{width:100%;aspect-ratio:160/84;display:block;background:#120b14}
-#levels b,#levels small{padding:0 10px;display:block}
-#levels b{margin-top:8px}
+#levels,#own,#w-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+#levels .pickbox,#own .pickbox,#w-list .pickbox{padding:0 0 10px;overflow:hidden}
+#levels canvas,#own canvas,#w-list canvas{width:100%;aspect-ratio:160/84;object-fit:cover;display:block;background:#120b14}
+#levels b,#levels small,#own b,#own small,#w-list b,#w-list small{padding:0 10px;display:block}
+#levels b,#own b,#w-list b{margin-top:8px}
+.dim{color:var(--dim);font-size:15px}
 .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .head button{color:var(--gold);font-weight:700;min-height:36px;padding:0 4px}
 #ships{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
@@ -137,6 +139,7 @@ p{margin:0}
     <div class="pane" id="p0">
       <div class="hostonly"><div class="modes" id="modes"></div></div>
       <div class="hostonly"><div class="head"><span class="lab">Höhle</span><button id="reroll">Neu würfeln</button></div><div id="levels"></div></div>
+      <div class="hostonly" id="own-l"><div class="head"><span class="lab">Eigene Welten</span><button id="own-e">Zum Editor</button></div><div id="own"></div></div>
       <div class="hostonly" id="opts"></div>
     </div>
     <div class="pane" id="p1" hidden><label><span class="lab" style="display:block">Dein Name</span><input id="name" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false"></label><div id="ships"></div></div>
@@ -172,6 +175,7 @@ p{margin:0}
     <dt>Fels</dt><dd>Lässt sich wegschießen. Harte Aufpraller kosten Hülle.</dd>
     <dt>Plattform</dt><dd>Sanft landen repariert dein Schiff.</dd>
     <dt>Kisten</dt><dd>Bringen Reparatur, Munition, Schild oder Doppelschaden.</dd>
+    <dt>Editor</dt><dd>Baue eigene Welten mit Reglern, Zufall oder dem Finger. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
     <dt>Vollbild</dt><dd>In Safari auf Teilen tippen und „Zum Home-Bildschirm“ wählen. Von dort startet das Spiel ohne Adressleiste. Quer spielt es sich am besten.</dd>
   </dl></div>
 </section>
@@ -221,15 +225,59 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
   <div id="e-bar"><span id="e-name"></span><span id="e-warn"></span><input type="range" id="e-size" aria-label="Größe"><div class="two"><button class="btn" id="e-flip">Seiten tauschen</button><button class="btn" id="e-std">Zurücksetzen</button></div><button class="btn hot" id="e-ok">Fertig</button></div>
 </div>
 
+<style>
+#welten{background:var(--ground)}
+#welten .in{display:grid;gap:14px;margin-top:14px;max-width:1000px}
+.wcard{display:grid;gap:4px;align-content:start}.wcard .pickbox{width:100%}
+.wact{display:flex;flex-wrap:wrap;gap:0 14px}.wact button{min-height:40px;font-size:14px;font-weight:700;color:var(--gold)}
+#w-note{color:var(--gold);min-height:1.4em}
+#w-code{width:100%;height:58px;border-radius:6px;border:2px solid var(--line);background:#1d1420;color:var(--ink);font:500 16px/1.3 Saira,sans-serif;padding:8px;resize:none;user-select:text;-webkit-user-select:text}
+#welt{background:var(--ground);display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr);gap:10px}
+#welt.paint{grid-template-rows:auto minmax(0,1fr) auto auto auto}
+#w-box{position:relative;overflow:hidden;border-radius:8px;aspect-ratio:16/11;max-height:42vh;background:#120b14}
+#welt.paint #w-box{aspect-ratio:auto;max-height:none}
+#w-cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#w-name{flex:1;height:44px;border-radius:6px;border:2px solid var(--line);background:#1d1420;padding:0 12px;font-weight:700;user-select:text;-webkit-user-select:text}
+#w-test{min-height:44px;padding:0 16px}
+#w-state{font-size:14px;color:var(--dim)}#w-state.w{color:var(--gold)}
+#w-tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-radius:8px;padding:4px;gap:4px}
+#w-tabs button{min-height:40px;border-radius:5px;font-weight:700;color:var(--dim)}#w-tabs button[aria-selected=true]{background:var(--ink);color:#1d1420}
+#w-panel{display:grid;gap:12px;align-content:start;padding-bottom:6px}
+#w-panel .sl span{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}#w-panel .sl small{color:var(--dim);font-weight:500;font-size:14px}
+.sw{display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid rgba(246,235,220,.5);flex:none}
+.tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tools button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:52px;padding:0 1px;border-radius:7px;background:var(--panel);border:2px solid transparent;font-size:11.5px;letter-spacing:-.01em;line-height:1.1;font-weight:700}.tools button[aria-pressed=true]{border-color:var(--glut);background:#4a2530}
+@media (orientation:landscape) and (max-height:560px){#welt,#welt.paint{grid-template:auto auto minmax(0,1fr) auto/minmax(0,1.35fr) minmax(0,1fr);gap:8px 12px}#welt .top{grid-column:1/-1}#w-box,#welt.paint #w-box{grid-column:1;grid-row:2/4;aspect-ratio:auto;max-height:none}#w-state{grid-column:1;grid-row:4}#w-tabs{grid-column:2;grid-row:2}#w-panel{grid-column:2;grid-row:3/5}}
+</style>
+<section class="screen scroll" id="welten" hidden>
+  <div class="top"><button class="back" id="welten-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>Eigene Welten</h2></div>
+  <div class="in">
+    <button class="btn hot" id="w-new">Neue Welt bauen</button>
+    <p id="w-note" role="status"></p>
+    <div id="w-list"></div>
+    <div><div class="lab">Welt aus Code laden</div><textarea id="w-code" placeholder="Code hier einfügen" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Welten-Code"></textarea><button class="btn" id="w-load" style="margin-top:8px;width:100%">Laden</button></div>
+    <p class="dim">Deine Welten liegen nur in diesem Browser. Safari kann sie löschen, wenn du das Spiel länger nicht öffnest. Mit „Code teilen“ sicherst du sie und gibst sie weiter.</p>
+  </div>
+</section>
+<section class="screen" id="welt" hidden>
+  <div class="top"><button class="back" id="w-back" aria-label="Speichern und zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><input id="w-name" maxlength="18" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Name der Welt"><button class="back" id="w-undo" aria-label="Rückgängig"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M7 3 3 7l4 4M3 7h8a5 5 0 0 1 0 10H7"/></svg></button><button class="btn hot" id="w-test">Testen</button></div>
+  <div id="w-box"><canvas id="w-cv" aria-label="Karte"></canvas></div>
+  <p id="w-state" role="status"></p>
+  <div id="w-tabs" role="tablist"><button role="tab">Form</button><button role="tab">Material</button><button role="tab">Stil</button><button role="tab">Malen</button></div>
+  <div class="scroll" id="w-panel"></div>
+</section>
+
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=4"></script>
-<script src="world.js?v=4"></script>
-<script src="sim.js?v=4"></script>
-<script src="audio.js?v=4"></script>
-<script src="render.js?v=4"></script>
-<script src="controls.js?v=4"></script>
-<script src="net.js?v=4"></script>
-<script src="main.js?v=4"></script>
+<script src="data.js?v=5"></script>
+<script src="welt.js?v=5"></script>
+<script src="world.js?v=5"></script>
+<script src="sim.js?v=5"></script>
+<script src="audio.js?v=5"></script>
+<script src="render.js?v=5"></script>
+<script src="controls.js?v=5"></script>
+<script src="editor.js?v=5"></script>
+<script src="net.js?v=5"></script>
+<script src="main.js?v=5"></script>
 </body>
 </html>

@@ -22,6 +22,8 @@ Beides ist kostenlos und ohne Verfügbarkeitsgarantie.
 | --- | --- |
 | `data.js` | Schiffe, Waffen, Höhlen, Bot-Stärken. Hier wird das Balancing geändert |
 | `world.js` | Höhlen erzeugen, Krater, Wegenetz, Felsbild |
+| `welt.js` | eigene Welten: Materialien, Bauplan, Prüfung, Welten-Code |
+| `editor.js` | Welten-Editor |
 | `sim.js` | Physik, Waffen, Bots, Regeln, Abgleich zwischen den Geräten |
 | `render.js` | Zeichnen, Partikel, Anzeigen |
 | `audio.js` | erzeugte Klänge |

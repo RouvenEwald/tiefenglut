@@ -41,15 +41,18 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
 class World {
-  constructor(levelId, seed) {
-    this.lv = byId(LEVELS, levelId);
-    this.seed = seed >>> 0;
+  /* level: Kennung aus data.js oder Bauplan einer eigenen Welt */
+  constructor(level, seed) {
+    const own = typeof level === 'object';
+    this.lv = own ? makeLevel(level) : byId(LEVELS, level);
+    this.seed = (own ? level.seed : seed) >>> 0;
     this.mask = new Uint8Array(W * H);
     this.pads = []; this.beams = []; this.rooms = [];
     this.liquidY = this.lv.liquid ? Math.floor(H * this.lv.level) : H + 999;
     this.navDirty = true; this.navT = -9;
     this.nav = new Uint8Array(NW * NH);
-    this.queue = [];
+    this.queue = []; this.tnt = []; this.mat = null;
+    if (own) { this.build(); this.linked = this.connected(); return; } /* eigene Welten bleiben, wie sie gebaut sind */
     /* Prüfung: alle Landeplätze müssen erreichbar sein, sonst nächste Startzahl */
     for (let i = 0; i < 12; i++) { this.build(); if (this.connected()) break; this.seed = this.seed + 7919 >>> 0; }
   }
@@ -77,13 +80,15 @@ class World {
       }
     };
     /* Räume auf einem Raster, dann alle verbinden plus ein paar Schleifen */
+    const gen = lv.gen || { room: 1, tun: 1, isl: 1 };
     const grid = (cols, rows, y0, y1, rx, ry, w, extra, straight) => {
+      w *= gen.tun; if (gen.loops != null) extra = gen.loops;
       const g = [];
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
         const jx = straight ? 14 : 46, jy = straight ? 8 : 34;
         const x = (i + 0.5) * (W - 120) / cols + 60 + span(-jx, jx);
         const y = y0 + (j + 0.5) * (y1 - y0) / rows + span(-jy, jy);
-        g.push(room(x, y, span(rx[0], rx[1]), span(ry[0], ry[1]), straight));
+        g.push(room(x, y, span(rx[0], rx[1]) * gen.room, span(ry[0], ry[1]) * gen.room, straight));
       }
       const link = (a, b) => straight ? open.push({ seg: 1, x: g[a].x, y: g[a].y, x2: g[b].x, y2: g[b].y, w }) : tun(g[a], g[b], span(w * 0.9, w * 1.25));
       const edges = [];
@@ -107,7 +112,7 @@ class World {
       const g = grid(5, 2, 30, H * 0.66, [95, 165], [80, 120], 44, 0.5);
       const by = H * 0.83;
       open.push({ x: W / 2, y: by, rx: W * 0.47, ry: 120 });
-      for (let i = 5; i < 10; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x + span(-40, 40), y2: by, w: span(40, 60) });
+      for (let i = 5; i < 10; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x + span(-40, 40), y2: by, w: span(40, 60) * gen.tun });
       for (let i = 0; i < 4; i++) isl.push({ x: W * (0.14 + 0.24 * i) + span(-40, 40), y: by + span(-25, 25), rx: span(50, 95), ry: span(20, 34) });
     } else if (lv.lay === 'halle') {
       open.push({ x: W / 2, y: H * 0.52, rx: W * 0.46, ry: H * 0.42 });
@@ -118,13 +123,19 @@ class World {
         isl.push({ x, y, rx: span(60, 120), ry: span(26, 52) });
       }
       for (let i = 0; i < 5; i++) this.rooms.push({ x: W * (0.16 + 0.17 * i), y: H * (i % 2 ? 0.2 : 0.72), rx: 90, ry: 70 });
+    } else if (lv.lay === 'leer') {
+      open.push({ x: W / 2, y: H / 2, rx: W / 2 - 34, ry: H / 2 - 34, box: true });
+      for (let i = 0; i < 4; i++) this.rooms.push({ x: W * (0.14 + 0.24 * i), y: H * 0.6, rx: 60, ry: 60 });
+    } else if (lv.lay === 'massiv') {
+      /* voller Fels: hier wird von Hand gegraben */
     } else {
       const g = grid(5, 2, 24, H * 0.55, [95, 150], [72, 108], 42, 0.45);
       open.push({ x: W / 2, y: H * 0.74, rx: W * 0.47, ry: H * 0.2 });
-      for (let i = 5; i < 10; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x, y2: H * 0.72, w: span(38, 56) });
+      for (let i = 5; i < 10; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x, y2: H * 0.72, w: span(38, 56) * gen.tun });
       for (let i = 0; i < 6; i++) isl.push({ x: W * (0.12 + 0.152 * i) + span(-30, 30), y: H * span(0.68, 0.82), rx: span(45, 90), ry: span(24, 50) });
     }
 
+    if (gen.isl !== 1) { for (const o of isl) { o.rx *= gen.isl; o.ry *= gen.isl; } if (gen.isl < 0.1) isl.length = 0; }
     /* grobes Abstandsfeld */
     const G = 4, gw = W / G + 1, gh = H / G + 1, field = new Float32Array(gw * gh);
     const ell = (o, x, y) => {
@@ -168,10 +179,23 @@ class World {
       }
     }
 
+    this.n2 = n2; if (lv.own) this.shape(lv.own);
     /* Landeplätze */
-    const cand = this.rooms.filter(o => o.y < this.liquidY - 60);
-    const used = [];
-    const want = 4;
+    const used = [], pad = (x, y) => {
+      this.pads.push({ x, y, w: 36 });
+      for (let q = y - 52; q < y; q++) for (let p = x - 50; p <= x + 50; p++) {
+        if (p <= BORDER + 2 || p >= W - BORDER - 2 || q <= BORDER + 2) continue;
+        const dx = (p - x) / 50, dy = (y - q) / 52, e = (Math.sqrt(dx * dx + dy * dy * dy) - 1) * 36, k = q * W + p;
+        if (e < F[k]) F[k] = e;
+      }
+    };
+    let cand = this.rooms.filter(o => o.y < this.liquidY - 60), want = 4;
+    if (lv.own) { /* gesetzte Plätze zuerst; mindestens zwei gibt es immer */
+      const P = lv.own.pads; for (let i = 0; i < P.length; i += 2) { pad(P[i], P[i + 1]); used.push({ x: P[i], y: P[i + 1] }); }
+      const at = (x, y) => F[Math.round(y) * W + Math.round(x)]; cand = cand.filter(o => at(o.x, o.y) < -8);
+      want = P.length > 2 ? 0 : P.length ? 1 : 4;
+      if (cand.length < want) for (let j = 1; j < 9; j++) for (let i = 1; i < 12; i++) { const x = i * W / 12, y = j * H / 9; if (y < this.liquidY - 60 && at(x, y) < -24) cand.push({ x, y, rx: 40, ry: 40 }); }
+    }
     for (let n = 0; n < want && cand.length; n++) {
       let best = 0, bd = -1;
       for (let i = 0; i < cand.length; i++) {
@@ -194,19 +218,14 @@ class World {
         if (lo < y - 4) { y = lo; x = px; }
       }
       y = Math.max(70, y - 5);
-      used.push(o);
-      this.pads.push({ x, y, w: 36 });
-      for (let q = y - 52; q < y; q++) for (let p = x - 50; p <= x + 50; p++) {
-        if (p <= BORDER + 2 || p >= W - BORDER - 2 || q <= BORDER + 2) continue;
-        const dx = (p - x) / 50, dy = (y - q) / 52, e = (Math.sqrt(dx * dx + dy * dy * dy) - 1) * 36, k = q * W + p;
-        if (e < F[k]) F[k] = e;
-      }
+      used.push(o); pad(x, y);
     }
+    if (lv.own) for (const x of [0.25, 0.75]) if (this.pads.length < 2) pad(Math.round(W * x), Math.round(Math.min(H * 0.5, this.liquidY - 40)));
     /* Stahlträger in der Mine */
     if (lv.lay === 'mine') for (const o of this.rooms) {
       if (r() < 0.6) this.beams.push({ x: Math.round(o.x - 34 + span(-14, 14)), y: Math.round(o.y - o.ry * 0.35), w: 68, h: 7 });
     }
-    for (let i = 0; i < F.length; i++) this.mask[i] = F[i] > 0 ? 1 : 0;
+    const mt = this.mat; for (let i = 0; i < F.length; i++) this.mask[i] = F[i] > 0 ? mt && mt[i] || 1 : 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < BORDER || y < BORDER || x >= W - BORDER || y >= H - BORDER) this.mask[y * W + x] = 2;
     const hard = (x, y, w, h) => { for (let q = y; q < y + h; q++) for (let p = x; p < x + w; p++) this.mask[q * W + p] = 2; };
     for (const p of this.pads) hard(p.x - p.w, p.y, p.w * 2, 7);
@@ -216,6 +235,37 @@ class World {
       if (clear) hard(b.x, b.y, b.w, b.h); else b.off = true;
     }
     this.beams = this.beams.filter(b => !b.off);
+  }
+
+  /* Eigene Welt: Materialadern und Pinselstriche in Feld und Material eintragen */
+  shape(o) {
+    const F = this.F, mat = this.mat = new Uint8Array(W * H), ids = Object.keys(o.mats).map(Number).sort((a, b) => a - b);
+    if (ids.length) {
+      const n = noiseTile(rng(this.seed ^ 0x7a11), 512, 15 - o.vein, 2), hist = new Uint32Array(1024); for (const v of n) hist[v * 1023 | 0]++;
+      const lim = p => { let c = n.length * p / 100, i = 1023; while (i > 0 && (c -= hist[i]) > 0) i--; return i / 1023; };
+      for (const id of ids) {
+        const l = lim(o.mats[id]), ox = id * 173, oy = id * 97;
+        for (let y = 0; y < H; y++) { const row = ((y + oy) & 511) * 512; for (let x = 0; x < W; x++) if (n[row + ((x + ox) & 511)] >= l) mat[y * W + x] = id; }
+      }
+    }
+    for (const s of o.paint) this.stroke(s, 2);
+  }
+
+  /* Pinselstrich ab Stelle i: 0 gräbt, 1 ist Fels, sonst Material. Gibt den betroffenen Bereich zurück */
+  stroke(s, i) {
+    const F = this.F, mat = this.mat, n2 = this.n2, m = s[0], r = s[1], M = r + 18; let bx = W, by = H, cx = 0, cy = 0;
+    for (; i + 1 < s.length; i += 2) {
+      const ax = s[i], ay = s[i + 1], j = i + 3 < s.length ? i + 2 : i; if (j === i && i > 2) break;
+      const ex = s[j] - ax, ey = s[j + 1] - ay, l = ex * ex + ey * ey || 1;
+      const x0 = Math.max(BORDER + 3, Math.floor(Math.min(ax, s[j]) - M)), x1 = Math.min(W - BORDER - 4, Math.ceil(Math.max(ax, s[j]) + M)), y0 = Math.max(BORDER + 3, Math.floor(Math.min(ay, s[j + 1]) - M)), y1 = Math.min(H - BORDER - 4, Math.ceil(Math.max(ay, s[j + 1]) + M));
+      bx = Math.min(bx, x0); by = Math.min(by, y0); cx = Math.max(cx, x1); cy = Math.max(cy, y1);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        let t = ((x - ax) * ex + (y - ay) * ey) / l; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = x - ax - ex * t, qy = y - ay - ey * t, k = y * W + x, d = Math.sqrt(qx * qx + qy * qy) + (m === 8 ? 0 : (n2[(y & 255) * 256 + (x & 255)] - 0.5) * 9);
+        if (m) { if (d < r) mat[k] = m === 1 ? 0 : m; if (r - d > F[k]) F[k] = r - d; } else if (d - r < F[k]) F[k] = d - r;
+      }
+    }
+    return [bx, by, cx, cy];
   }
 
   solid(x, y) {
@@ -231,6 +281,7 @@ class World {
   }
 
   carve(x, y, r) {
+    if (this.mat) return this.carveMat(x, y, r);
     const m = this.mask, r2 = r * r; let n = 0;
     const x0 = Math.max(0, Math.ceil(x - r)), x1 = Math.min(W - 1, Math.floor(x + r));
     const y0 = Math.max(0, Math.ceil(y - r)), y1 = Math.min(H - 1, Math.floor(y + r));
@@ -239,6 +290,24 @@ class World {
       if (m[k] === 1 && (p - x) * (p - x) + (q - y) * (q - y) <= r2) { m[k] = 0; n++; }
     }
     if (n) { this.navDirty = true; this.queue.push([0, x, y, r]); }
+    return n;
+  }
+
+  /* Krater in gemischtem Material: jede Zelle nach ihrer Festigkeit, Sprengstoff wird gemeldet */
+  carveMat(x, y, r) {
+    const m = this.mask, R = r * 1.45, runs = []; let n = 0, mixed = false, tn = 0, tx = 0, ty = 0;
+    const x0 = Math.max(0, Math.ceil(x - R)), x1 = Math.min(W - 1, Math.floor(x + R)), y0 = Math.max(0, Math.ceil(y - R)), y1 = Math.min(H - 1, Math.floor(y + R));
+    for (let q = y0; q <= y1; q++) {
+      let a = -1;
+      for (let p = x0; p <= x1 + 1; p++) {
+        const k = q * W + p, v = p <= x1 ? m[k] : 0, f = v ? r * MAT_F[v] : -1, d = (p - x) * (p - x) + (q - y) * (q - y), out = v && d <= f * f && f > 0;
+        if (v > 2 && d <= R * R) mixed = true;
+        if (out) { m[k] = 0; n++; if (a < 0) a = p; if (v === 5) { tn++; tx += p; ty += q; } }
+        else if (a >= 0) { runs.push(a, q, p - a); a = -1; }
+      }
+    }
+    if (n) { this.navDirty = true; this.queue.push(mixed ? [2, x, y, r, runs] : [0, x, y, r]); }
+    if (tn > 6 && this.tnt.length < 24) this.tnt.push([Math.round(tx / tn), Math.round(ty / tn)]);
     return n;
   }
 
@@ -310,6 +379,7 @@ class World {
       const t = i / 255, c = t < 0.5 ? mix(c0, c1, t * 2) : mix(c1, c2, t * 2 - 1);
       lut.set(c, i * 3);
     }
+    const mt = this.mat, mlut = MATS.map(m => { if (!m) return null; const l = new Float32Array(768), [a, b, d] = m.col.map(hex); for (let i = 0; i < 256; i++) l.set(i < 128 ? mix(a, b, i / 127) : mix(b, d, (i - 128) / 127), i * 3); return l; });
     const crack = lv.crack && hex(lv.crack), hot = lv.liquid === 'lava', TW = W * TS, TH = H * TS;
     const cv = this.canvas = document.createElement('canvas'); cv.width = TW; cv.height = TH;
     const c = this.ctx = cv.getContext('2d'), rows = 100;
@@ -331,6 +401,16 @@ class World {
           if (d < 14) {
             const q = F[ua + x0], v = F[ub + x0]; up = d - (q + (F[ua + x1] - q) * fx) * (1 - fy) - (v + (F[ub + x1] - v) * fx) * fy;
             const s = up > 3 ? 1 : up < -3 ? -1 : up / 3; dk *= 1 + s * 0.2; if (d < 1.7) dk *= 1.35;
+          }
+          const mv = mt ? mt[(ty >> 1) * W + (tx >> 1)] : 0;
+          if (mv) { /* Material mit eigenem Muster */
+            const l = mlut[mv]; let k = L, z = Math.max(dk, 0.62);
+            if (mv === 5) { if ((tx + ty) % 44 < 15) { k = 0.05; } else k = 0.42 + L * 0.4; }
+            else if (mv === 6) { const u = (tx % 26) - 13, v = (ty % 26) - 13; k = u * u + v * v < 30 ? 0.95 : 0.35 + L * 0.3; }
+            else if (mv === 7) { const v = Math.abs(nB[((ty * 3 >> 1) & 511) * S + ((tx * 3 >> 1) & 511)] - 0.5); k = v < 0.035 ? 1 - v * 9 : L * 0.42; if (v < 0.035) z = 1.1; }
+            else if (mv === 8) { const u = tx % 52, v = ty % 52; k = u < 2 || v < 2 ? 0.02 : u < 4 || v < 4 ? 0.9 : ((u > 7 && u < 12) || (u > 43 && u < 48)) && ((v > 7 && v < 12) || (v > 43 && v < 48)) ? 0.95 : 0.4 + L * 0.2; }
+            else if (mv === 4) k = Math.min(1, L * 0.8 + ((tx * 7 + ty * 13) % 11 < 2 ? 0.32 : 0.05));
+            li = (Math.min(1, k) * 255 | 0) * 3; D[o] = l[li] * z; D[o + 1] = l[li + 1] * z; D[o + 2] = l[li + 2] * z; D[o + 3] = d > 0.4 ? 255 : 165 + (d + 0.4) * 112; continue;
           }
           let R = lut[li] * dk + deep[0] * (1 - dk), Gc = lut[li + 1] * dk + deep[1] * (1 - dk), B = lut[li + 2] * dk + deep[2] * (1 - dk);
           if (up > 1.6 && d < lv.cw * (0.5 + L * 1.3) * Math.min(1, (up - 1.6) * 0.8)) {
@@ -455,10 +535,10 @@ class World {
   flush() {
     const c = this.ctx; if (!c || !this.queue.length) return;
     c.save(); c.beginPath(); c.rect(BORDER * TS, BORDER * TS, (W - 2 * BORDER) * TS, (H - 2 * BORDER) * TS); c.clip();
-    for (const [add, x, y, r] of this.queue) {
+    for (const [add, x, y, r, runs] of this.queue) {
       const X = x * TS, Y = y * TS, R = r * TS;
       const blob = (k, j) => { c.beginPath(); const n = Math.max(9, R / 2.4 | 0); for (let i = 0; i < n; i++) { const w = i / n * 6.283, q = R * k * (1 + (Math.random() - 0.5) * j); c.lineTo(X + Math.cos(w) * q, Y + Math.sin(w) * q); } c.closePath(); };
-      if (add) {
+      if (add === 1) {
         c.globalCompositeOperation = 'destination-over'; c.fillStyle = this.pattern; blob(1, 0.07); c.fill();
       } else {
         if (r > 5) {
@@ -466,7 +546,8 @@ class World {
           g.addColorStop(0, 'rgba(12,6,8,.8)'); g.addColorStop(0.35, 'rgba(14,8,10,.5)'); g.addColorStop(1, 'rgba(14,8,10,0)');
           c.globalCompositeOperation = 'source-atop'; c.fillStyle = g; c.fillRect(X - R * 1.45, Y - R * 1.45, R * 2.9, R * 2.9);
         }
-        c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; blob(1, 0.09); c.fill();
+        if (add === 2) for (let i = 0; i < runs.length; i += 3) c.clearRect(runs[i] * TS, runs[i + 1] * TS, runs[i + 2] * TS, TS);
+        else { c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; blob(1, 0.09); c.fill(); }
       }
     }
     c.restore(); this.queue.length = 0;
@@ -479,7 +560,7 @@ class World {
     const c = this.mini.getContext('2d'), img = c.createImageData(160, 110), D = img.data, k = hex(this.lv.rock[2]);
     for (let y = 0; y < 110; y++) for (let x = 0; x < 160; x++) {
       const o = (y * 160 + x) * 4, wy = y * 10 + 5, m = this.mask[wy * W + x * 10 + 5];
-      if (m) { D[o] = k[0]; D[o + 1] = k[1]; D[o + 2] = k[2]; D[o + 3] = 225; }
+      if (m) { const q = m > 2 ? hex(MATS[m].col[m === 7 ? 2 : 1]) : k; D[o] = q[0]; D[o + 1] = q[1]; D[o + 2] = q[2]; D[o + 3] = 225; }
       else if (wy > this.liquidY) { const l = this.lv.liquid === 'lava'; D[o] = l ? 255 : 60; D[o + 1] = l ? 90 : 170; D[o + 2] = l ? 30 : 220; D[o + 3] = 225; }
       else { D[o + 3] = 225; D[o] = 8; D[o + 1] = 5; D[o + 2] = 10; }
     }

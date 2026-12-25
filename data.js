@@ -2,7 +2,7 @@
 /* Tiefenglut – Spieldaten: Schiffe, Waffen, Level.
    Hier drehst du am Balancing. Einheiten: Weltpunkte und Sekunden. */
 
-const VERSION = 1;
+const VERSION = 2;
 
 const SHIPS = [
   { id: 'falke', name: 'Falke', trait: 'Ausgewogen, verzeiht Fehler', hp: 100, thrust: 235, turn: 6.4, r: 10, crash: 1, grav: 1 },

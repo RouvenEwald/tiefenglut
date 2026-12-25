@@ -15,11 +15,11 @@
   window.TG = { get G() { return G; }, get net() { return net; }, view, set, my }; /* für Tests und zum Basteln */
 
   /* ---------- Bildschirme ---------- */
-  const screens = ['title', 'duo', 'setup', 'help'];
+  const screens = ['title', 'duo', 'setup', 'help', 'welten', 'welt'];
   function show(s) {
     state = s; for (const k of screens) $(k).hidden = k !== s;
     $('pause-b').hidden = s !== 'play'; $('pause').hidden = true; $('end').hidden = true; paused = false; Sound.thrust(0);
-    if (s === 'setup') drawSetup();
+    if (s === 'setup') drawSetup(); if (s === 'welten') drawWorlds(); if (s === 'title' && attract && !G) toAttract();
   }
   const wait = t => { $('wait').hidden = !t; $('wait-t').textContent = t || ''; };
   const note = t => { $('note').textContent = t || ''; };
@@ -30,7 +30,7 @@
   const MODES = [{ id: 'duell', name: 'Duell', info: 'Jeder gegen jeden, Bots möglich' }, { id: 'wellen', name: 'Gemeinsam', info: WAVES + ' Wellen Bots überleben' }];
 
   boxes($('modes'), MODES, m => `${m.name}<small>${m.info}</small>`, id => { set.mode = id; changed(); });
-  boxes($('levels'), LEVELS, l => `<canvas width="160" height="84"></canvas><b>${l.name}</b><small>${l.info}</small>`, id => { set.level = id; changed(); });
+  boxes($('levels'), LEVELS, l => `<canvas width="160" height="110"></canvas><b>${l.name}</b><small>${l.info}</small>`, id => { set.level = id; changed(); });
   boxes($('ships'), SHIPS, s => `<canvas width="300" height="150"></canvas>${s.name}<small>${s.trait}</small><span class="bars">Hülle<i style="--v:${s.hp / 1.5}%"></i>Schub<i style="--v:${(s.thrust - 150) / 1.6}%"></i>Wende<i style="--v:${s.turn / 0.086}%"></i></span>`, id => { my.ship = id; picked(); });
   const gun = w => `<canvas width="114" height="114"></canvas><span>${w.name}<small>${w.info}</small></span>`;
   boxes($('mains'), MAINS, gun, id => { my.main = id; picked(); });
@@ -46,9 +46,14 @@
   }
   function drawSetup() {
     if (!role && !set.bots) set.bots = 1;
+    /* eigene Welten: der Gast sieht die, die der Gastgeber gewählt hat */
+    if (role !== 'gast') { set.own = worlds.find(w => w.id === set.level) || null; if (!set.own && !LEVELS.some(l => l.id === set.level)) set.level = 'kristall'; }
+    const ow = role === 'gast' ? (set.own ? [set.own] : []) : worlds; $('own').textContent = ''; $('own-l').hidden = role === 'gast' && !ow.length; $('own-e').hidden = !!role;
+    for (const w of ow) { const b = card(w); b.onclick = () => { Sound.play('klick'); set.level = w.id; changed(); }; $('own').append(b); }
+    if (!ow.length) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = 'Noch keine. Im Editor baust du deine erste.'; $('own').append(p); }
     $('setup').classList.toggle('guest', role === 'gast');
     for (const b of $('modes').children) pressed(b, b.dataset.id === set.mode);
-    for (const b of $('levels').children) pressed(b, b.dataset.id === set.level);
+    for (const b of [...$('levels').children, ...$('own').querySelectorAll('button')]) pressed(b, b.dataset.id === set.level);
     for (const b of $('ships').children) pressed(b, b.dataset.id === my.ship);
     for (const b of $('mains').children) pressed(b, b.dataset.id === my.main);
     for (const b of $('specs').children) pressed(b, my.sp.includes(b.dataset.id));
@@ -62,24 +67,23 @@
     thumbs();
   }
   /* echte Vorschau der Höhlen, eine nach der anderen */
-  let thumbKey = '', thumbJob = 0;
+  const thumbMap = new Map(); let thumbJob = 0;
   function thumbs() {
-    if (thumbKey === String(set.seed)) return; thumbKey = String(set.seed); const job = ++thumbJob, list = [...$('levels').children]; let i = 0;
+    const job = ++thumbJob, here = state, list = here === 'setup' ? [...$('levels').children, ...$('own').querySelectorAll('button')] : [...$('w-list').querySelectorAll('.pickbox')], todo = [];
+    const paint = (b, im) => { b.querySelector('canvas').getContext('2d').putImageData(im, 0, 0); };
+    for (const b of list) {
+      const own = worlds.find(w => w.id === b.dataset.id) || (set.own && set.own.id === b.dataset.id ? set.own : null), key = own ? JSON.stringify(own) : b.dataset.id + set.seed;
+      if (thumbMap.has(key)) paint(b, thumbMap.get(key)); else todo.push([b, key, own]);
+    }
     const next = () => {
-      if (job !== thumbJob || i >= list.length) return; if (state !== 'setup') { thumbKey = ''; return; }
-      const b = list[i++], w = new World(b.dataset.id, set.seed), c = b.querySelector('canvas').getContext('2d'), im = c.createImageData(160, 84), D = im.data, A = hex(w.lv.bg[0]), B = hex(w.lv.bg[1]), r1 = hex(w.lv.rock[1]), r2 = hex(w.lv.crust), lava = w.lv.liquid === 'lava';
-      for (let y = 0; y < 84; y++) for (let x = 0; x < 160; x++) {
-        const wx = x * 10 + 5, wy = y * 13 + 6, o = (y * 160 + x) * 4, m = w.solid(wx, wy); let q = m ? (w.solid(wx, wy - 13) ? r1 : r2) : mix(A, B, 0.35 + y / 84 * 0.65);
-        if (!m && wy > w.liquidY) q = lava ? [255, 110, 30] : [40, 140, 180];
-        D[o] = q[0]; D[o + 1] = q[1]; D[o + 2] = q[2]; D[o + 3] = 255;
-      }
-      c.putImageData(im, 0, 0); c.fillStyle = '#7be38c'; for (const p of w.pads) c.fillRect(p.x / 10 - 4, p.y / 13, 8, 2);
-      setTimeout(next, 30);
+      if (job !== thumbJob || state !== here || !todo.length) return; const [b, key, own] = todo.shift(), w = new World(own || b.dataset.id, set.seed), im = new ImageData(160, 110); drawWorld(w, im);
+      for (const p of w.pads) for (let x = p.x / 10 - 4 | 0; x < p.x / 10 + 4; x++) for (let y = p.y / 10 | 0; y < p.y / 10 + 2; y++) { const o = (y * 160 + x) * 4; im.data[o] = 123; im.data[o + 1] = 227; im.data[o + 2] = 140; }
+      if (thumbMap.size > 60) thumbMap.delete(thumbMap.keys().next().value); thumbMap.set(key, im); paint(b, im); setTimeout(next, 30);
     }; setTimeout(next, 60);
   }
-  function changed() { store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots }); if (role === 'host') sendLobby(); drawSetup(); }
+  function changed() { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots }); if (role === 'host') sendLobby(); drawSetup(); }
   function picked(q) { store.set('me', my); if (net) net.ctl({ k: 'wahl', me: my, ready }); if (!q) drawSetup(); }
-  const sendLobby = () => net && net.ctl({ k: 'lobby', set, me: my });
+  const sendLobby = () => { if (!net) return; set.own = worlds.find(w => w.id === set.level) || null; net.ctl({ k: 'lobby', set, me: my }); };
   $('reroll').onclick = () => { set.seed = seed(); changed(); };
   const tab = n => { [...$('tabs').children].forEach((b, i) => b.setAttribute('aria-selected', i === n)); for (let i = 0; i < 3; i++) $('p' + i).hidden = i !== n; $('panes').scrollTop = 0; };
   [...$('tabs').children].forEach((b, i) => b.onclick = () => tab(i)); tab(0);
@@ -88,8 +92,33 @@
     if (role === 'gast') { ready = !ready; picked(); } else start();
   };
 
+  /* ---------- Eigene Welten ---------- */
+  const worlds = (Array.isArray(store.get('worlds', [])) ? store.get('worlds', []) : []).map(fixWorld).filter(Boolean).slice(0, 40); TG.worlds = worlds;
+  const wnote = t => { $('w-note').textContent = t || ''; };
+  function saveWorlds() { store.set('worlds', worlds); const ok = store.get('worlds', []).length === worlds.length; if (!ok) wnote('Der Speicher dieses Browsers ist voll oder gesperrt. Sichere die Welt über „Code teilen“.'); return ok; }
+  function card(w) { const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('b'), i = document.createElement('small'); b.className = 'pickbox'; b.dataset.id = w.id; c.width = 160; c.height = 110; n.textContent = w.name; const m = Object.keys(w.mats).map(k => MATS[k].name); i.textContent = LAYS.find(l => l.id === w.lay).name + (m.length ? ' mit ' + m.slice(0, 2).join(', ') + (m.length > 2 ? ' …' : '') : ''); b.append(c, n, i); return b; }
+  function drawWorlds() {
+    const L = $('w-list'); L.textContent = '';
+    for (const w of worlds) {
+      const d = document.createElement('div'), b = card(w), r = document.createElement('div'); d.className = 'wcard'; r.className = 'wact'; b.onclick = () => { Sound.play('klick'); show('welt'); editor.open(w); };
+      const act = (t, f) => { const a = document.createElement('button'); a.textContent = t; a.onclick = () => { Sound.play('klick'); f(a); }; r.append(a); };
+      act('Code teilen', async () => { const code = await worldToCode(w); try { if (navigator.share) { await navigator.share({ title: w.name, text: code }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(code); wnote('Code von „' + w.name + '“ kopiert.'); } catch (e) { $('w-code').value = code; wnote('Der Code steht unten im Feld. Markier und kopier ihn dort.'); } });
+      act('Kopie', () => { const k = fixWorld(w); k.id = uid(); k.name = (w.name + ' 2').slice(0, 18); worlds.unshift(k); saveWorlds(); drawWorlds(); });
+      act('Löschen', a => { if (a.dataset.s) { worlds.splice(worlds.indexOf(w), 1); saveWorlds(); drawWorlds(); } else { a.dataset.s = 1; a.textContent = 'Wirklich?'; setTimeout(() => { delete a.dataset.s; a.textContent = 'Löschen'; }, 2600); } });
+      d.append(b, r); L.append(d);
+    }
+    thumbs();
+  }
+  $('w-new').onclick = () => { Sound.init(); Sound.play('klick'); if (worlds.length >= 40) { wnote('40 Welten sind das Maximum. Lösch erst eine.'); return; } const w = newWorld('Meine Welt ' + (worlds.length + 1)); rollWorld(w); wnote(''); show('welt'); editor.open(w); };
+  $('w-load').onclick = async () => { const w = await codeToWorld($('w-code').value); if (!w) { wnote('Das ist kein gültiger Welten-Code.'); return; } if (worlds.some(x => x.id === w.id)) w.id = uid(); worlds.unshift(w); worlds.length = Math.min(40, worlds.length); saveWorlds(); $('w-code').value = ''; wnote('„' + w.name + '“ ist geladen.'); drawWorlds(); };
+  const keepWorld = s => { const w = fixWorld(s), i = worlds.findIndex(x => x.id === w.id); if (i < 0) worlds.unshift(w); else worlds[i] = w; saveWorlds(); set.level = w.id; changedQuiet(); };
+  const changedQuiet = () => { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots }); };
+  function testWorld(s) { keepWorld(s); testing = true; begin({ level: s.id, own: s, seed: s.seed, mode: 'duell', goal: 5, bots: 1, diff: 0, players: [{ ...my }] }); }
+  const editor = new Editor({ click: () => { Sound.init(); Sound.play('klick'); }, close: s => { keepWorld(s); show('welten'); }, test: testWorld }); TG.editor = editor;
+
   /* ---------- Titel, Verbindung ---------- */
   $('b-solo').onclick = () => { Sound.init(); show('setup'); };
+  $('b-edit').onclick = $('own-e').onclick = () => { Sound.init(); show('welten'); }; $('welten-back').onclick = () => show('title');
   $('b-help').onclick = () => show('help'); $('help-back').onclick = () => show('title');
   $('b-duo').onclick = () => { Sound.init(); show('duo'); $('pick').hidden = false; $('room').hidden = true; note(inClaude ? 'Zu zweit geht es erst in der Version auf GitHub Pages. Hier in Claude sind Direktverbindungen gesperrt.' : ''); $('b-host').disabled = $('b-join').disabled = inClaude; };
   $('duo-back').onclick = () => { leave(); show('title'); };
@@ -140,7 +169,7 @@
         mate = fix(m.me); mateReady = false;
         if (state === 'play' && cfgNow) net.ctl({ k: 'start', cfg: cfgNow }); else { sendLobby(); show('setup'); }
         break;
-      case 'lobby': if (role !== 'gast') return; { const s = m.set || {}; set.mode = s.mode === 'wellen' ? 'wellen' : 'duell'; set.level = byId(LEVELS, s.level).id; for (const k of ['diff', 'goal', 'bots', 'seed']) set[k] = Number(s[k]) || 0; mate = fix(m.me || {}); if (state !== 'setup') { ready = false; if (state === 'play') toAttract(); show('setup'); } else drawSetup(); } break;
+      case 'lobby': if (role !== 'gast') return; { const s = m.set || {}; set.mode = s.mode === 'wellen' ? 'wellen' : 'duell'; set.own = fixWorld(s.own); set.level = set.own ? set.own.id : byId(LEVELS, s.level).id; for (const k of ['diff', 'goal', 'bots', 'seed']) set[k] = Number(s[k]) || 0; mate = fix(m.me || {}); if (state !== 'setup') { ready = false; if (state === 'play') toAttract(); show('setup'); } else drawSetup(); } break;
       case 'wahl': if (role === 'host') { mate = fix(m.me || {}); mateReady = !!m.ready; if (state === 'setup') drawSetup(); } break;
       case 'start': if (role === 'gast') { mate = fix(m.cfg.players[0] || {}); begin(m.cfg); } break;
       case 'geladen': if (role === 'host' && G && state === 'play') { gen++; ack = 0; G.resync(); net.ctl({ k: 'los', g: gen }); waiting = false; view.hold = false; wait(''); } break;
@@ -156,13 +185,14 @@
   /* ---------- Spielablauf ---------- */
   function start() {
     const players = [{ ...my }]; if (role === 'host') players.push({ ...mate });
-    const cfg = { level: set.level, seed: set.seed, mode: set.mode, goal: set.goal, bots: set.bots, diff: set.diff, players };
+    const cfg = { level: set.level, own: set.own || null, seed: set.seed, mode: set.mode, goal: set.goal, bots: set.bots, diff: set.diff, players };
     if (role === 'host') net.ctl({ k: 'start', cfg });
     begin(cfg);
   }
   function drop() { if (!G) return; const w = G.world; for (const c of [w.canvas, w.back, w.mini]) if (c) c.width = c.height = 0; G = null; }
   function begin(cfg) {
-    cfg = { level: byId(LEVELS, cfg.level).id, seed: cfg.seed >>> 0, mode: cfg.mode === 'wellen' ? 'wellen' : 'duell', goal: clamp(cfg.goal | 0, 1, 50), bots: clamp(cfg.bots | 0, 0, 3), diff: clamp(cfg.diff | 0, 0, 2), players: cfg.players.slice(0, 2).map(fix) };
+    const own = cfg.own ? fixWorld(cfg.own) : null;
+    cfg = { level: own ? own.id : byId(LEVELS, cfg.level).id, own, seed: cfg.seed >>> 0, mode: cfg.mode === 'wellen' ? 'wellen' : 'duell', goal: clamp(cfg.goal | 0, 1, 50), bots: clamp(cfg.bots | 0, 0, 3), diff: clamp(cfg.diff | 0, 0, 2), players: cfg.players.slice(0, 2).map(fix) };
     cfgNow = cfg; show('play'); attract = false; ended = false; wait('Grabe die Höhle …'); $('wait-x').hidden = true; waiting = true; view.hold = true; drop();
     setTimeout(() => {
       G = new Game(cfg, role === 'gast' ? 2 : 1, role !== 'gast'); G.world.paint();
@@ -173,9 +203,10 @@
       else { waiting = false; view.hold = false; wait(''); }
     }, 60);
   }
+  let attractT = 0, testing = false;
   function toAttract() {
-    attract = true; drop();
-    setTimeout(() => { if (!attract || G) return; const l = LEVELS[Math.random() * LEVELS.length | 0].id; G = new Game({ level: l, seed: seed(), mode: 'duell', goal: 999, bots: 3, diff: 1, players: [] }, 0, true); G.wait = 0; G.world.paint(); view.star = null; Object.assign(view, { parts: [], arcs: [], feed: [], msg: null }); }, 50);
+    attract = true; drop(); clearTimeout(attractT); if (testing) return;
+    attractT = setTimeout(() => { if (!attract || G) return; const l = LEVELS[Math.random() * LEVELS.length | 0].id; G = new Game({ level: l, seed: seed(), mode: 'duell', goal: 999, bots: 3, diff: 1, players: [] }, 0, true); G.wait = 0; G.world.paint(); view.star = null; Object.assign(view, { parts: [], arcs: [], feed: [], msg: null }); }, 50);
   }
   function finish() {
     ended = true; const win = G.over.team, me = G.my, won = me && win === me.team, wv = G.cfg.mode === 'wellen';
@@ -184,15 +215,16 @@
     $('end-t').textContent = wv ? (won ? 'Alle ' + WAVES + ' Wellen überstanden.' : 'Bis Welle ' + G.wave + ' von ' + WAVES + ' gekommen.') : '';
     const r = $('res'); r.textContent = ''; const row = (a, b, c, cls, col) => { const d = document.createElement('div'); if (cls) d.className = cls; for (const t of [a, b, c]) { const s = document.createElement('span'); s.textContent = t; if (col && t === a) s.style.color = col; d.append(s); } r.append(d); };
     row('', 'Abschüsse', 'Verluste', 'h'); for (const s of [...G.ships].filter(s => !wv || s.human).sort((a, b) => b.kills - a.kills)) row(s.name, s.kills, s.deaths, '', COLORS[s.col]);
-    $('e-again').hidden = role === 'gast'; $('e-menu').hidden = role === 'gast'; if (role === 'gast') $('end-t').textContent += ' ' + (mate ? mate.name : 'Der Gastgeber') + ' entscheidet, wie es weitergeht.';
+    $('e-menu').textContent = testing ? 'Zurück zum Editor' : 'Andere Einstellungen'; $('e-again').hidden = role === 'gast'; $('e-menu').hidden = role === 'gast'; if (role === 'gast') $('end-t').textContent += ' ' + (mate ? mate.name : 'Der Gastgeber') + ' entscheidet, wie es weitergeht.';
     Sound.play(won ? 'sieg' : 'aus', 1); $('pause').hidden = true; $('end').hidden = false;
   }
-  $('e-again').onclick = () => { set.seed = seed(); start(); };
-  $('e-menu').onclick = () => { if (role === 'host') { mateReady = false; sendLobby(); } toAttract(); show('setup'); };
-  $('pause-b').onclick = () => { if (ended) return; paused = !role; $('pause-t').textContent = role ? 'Das Spiel läuft auf beiden Geräten weiter.' : ''; $('pause').hidden = false; ctl.reset(); Sound.thrust(0); };
+  $('e-again').onclick = () => { if (testing) { testWorld(editor.s); return; } set.seed = seed(); start(); };
+  $('e-menu').onclick = () => { if (testing) { backToEditor(); return; } if (role === 'host') { mateReady = false; sendLobby(); } toAttract(); show('setup'); };
+  $('pause-b').onclick = () => { if (ended) return; paused = !role; $('pause-t').textContent = role ? 'Das Spiel läuft auf beiden Geräten weiter.' : ''; $('p-end').textContent = testing ? 'Zurück zum Editor' : 'Spiel verlassen'; $('pause').hidden = false; ctl.reset(); Sound.thrust(0); };
   $('p-go').onclick = () => { paused = false; $('pause').hidden = true; lastT = performance.now(); };
   $('p-snd').onclick = () => { Sound.on = !Sound.on; $('p-snd').textContent = Sound.on ? 'Ton aus' : 'Ton an'; Sound.thrust(0); };
-  $('p-end').onclick = $('wait-x').onclick = () => { const duo = !!role; leave(); if (!attract) toAttract(); show(duo ? 'title' : 'setup'); };
+  const backToEditor = () => { toAttract(); testing = false; show('welt'); editor.resume(); };
+  $('p-end').onclick = $('wait-x').onclick = () => { if (testing) { backToEditor(); return; } const duo = !!role; leave(); if (!attract) toAttract(); show(duo ? 'title' : 'setup'); };
 
   let lock = null; async function awake() { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request('screen'); } catch (e) {} }
   document.addEventListener('visibilitychange', () => {
@@ -268,7 +300,7 @@
     requestAnimationFrame(loop); const dt = clamp((now - lastT) / 1000 || 0, 0, 0.1); lastT = now;
     if (!$('einst').hidden) { if ($('edit').hidden) tryout.tick(dt, view.big); if (attract || paused) return; }
     if (!G || !G.world.canvas) { if (state !== 'play') { view.c.setTransform(1, 0, 0, 1, 0, 0); view.c.fillStyle = '#1d1420'; view.c.fillRect(0, 0, view.cv.width, view.cv.height); } return; }
-    if (state === 'setup') return; /* Menü deckt alles ab */
+    if (state === 'setup' || state === 'welten' || state === 'welt') return; /* Menü deckt alles ab */
     const run = attract || (!paused && !waiting);
     if (run) {
       if (!attract) { G.input = $('pause').hidden ? ctl.read() : { aim: null, turn: 0, th: false, f: 0 }; const me = G.my; Sound.thrust(me && me.alive && me.th ? 1 : 0); }

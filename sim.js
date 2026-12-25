@@ -12,8 +12,8 @@ class Game {
   /* cfg: {level, seed, mode:'duell'|'wellen', goal, bots, diff, players:[{id,name,ship,main,sp:[a,b]}]} */
   constructor(cfg, me, host) {
     this.cfg = cfg; this.me = me; this.host = host;
-    this.lv = byId(LEVELS, cfg.level); this.diff = DIFFS[cfg.diff];
-    this.world = new World(cfg.level, cfg.seed);
+    this.diff = DIFFS[cfg.diff];
+    this.world = new World(cfg.own || cfg.level, cfg.seed); this.lv = this.world.lv; this.fuse = []; this.blame = 0;
     this.t = 0; this.wait = 3.2; this.over = null;
     this.ships = []; this.shots = []; this.crates = [];
     this.uid = 1; this.nextCrate = 7;
@@ -37,6 +37,8 @@ class Game {
   /* ---------- Ereignisse: beim Gastgeber erzeugt, auf beiden Geräten angewandt ---------- */
   emit(e) {
     this.apply(e);
+    /* Getroffener Sprengstoff zündet kurz darauf, so läuft die Kette durch die Ader */
+    const T = this.world.tnt; while (T.length) { const [x, y] = T.pop(); if (this.fuse.length < 40) this.fuse.push({ x, y, t: 0.05 + Math.random() * 0.06, o: this.blame }); }
     if (!this.linked) return;
     this.out.push(e);
     if (e[0] === 'X' && e[3] > 0 || e[0] === 'C' || e[0] === 'D') this.carves.push(e[0] === 'X' ? ['C', e[1], e[2], e[3]] : e);
@@ -139,12 +141,13 @@ class Game {
   }
 
   collide(s) {
-    const w = this.world; let nx = 0, ny = 0, hit = 0, hard = 0;
+    const w = this.world; let nx = 0, ny = 0, hit = 0, hard = 0, gum = 0, hot = 0;
     for (let i = 0; i < 14; i++) {
       const c = Game.cos[i], q = Game.sin[i], m = w.solid(s.x + c * s.r, s.y + q * s.r);
-      if (m) { nx -= c; ny -= q; hit++; if (m === 2) hard++; }
+      if (m) { nx -= c; ny -= q; hit++; if (isHard(m)) hard++; else if (m === 6) gum++; else if (m === 7) hot++; }
     }
     if (!hit) return;
+    if (hot) { if (this.host) this.hurt(s, 30 * DT, 0, 'Glut'); else s.crash += 30 * DT; if (Math.random() < 0.3) this.fx.push(['b', s.x + nx * -2, s.y + ny * -2, 0]); }
     const l = Math.hypot(nx, ny);
     if (s.t.drill && s.th && hit > hard) { /* Maulwurf */
       const cx = s.x + Math.cos(s.a) * 5, cy = s.y + Math.sin(s.a) * 5;
@@ -164,11 +167,11 @@ class Game {
       if (!c) break;
     }
     if (vn < 0) {
-      const b = hard ? 0.2 : this.lv.bounce;
+      const b = gum ? 1.05 : hard ? 0.2 : this.lv.bounce;
       s.vx -= (1 + b) * vn * nx; s.vy -= (1 + b) * vn * ny;
       const fr = this.lv.icy ? 0.998 : 0.985; s.vx *= fr; s.vy *= fr;
       const pw = -vn - (this.lv.icy ? 230 : 165);
-      if (pw > 0) { const d = pw * 0.11 * s.t.crash; if (this.host) this.hurt(s, d, 0, 'Felswand'); else s.crash += d; this.fx.push(['b', s.x - nx * s.r, s.y - ny * s.r, 1]); }
+      if (pw > 0 && !gum) { const d = pw * 0.11 * s.t.crash; if (this.host) this.hurt(s, d, 0, 'Felswand'); else s.crash += d; this.fx.push(['b', s.x - nx * s.r, s.y - ny * s.r, 1]); }
       else if (vn < -45) this.fx.push(['b', s.x - nx * s.r, s.y - ny * s.r, 0]);
     }
   }
@@ -201,7 +204,7 @@ class Game {
   }
 
   boom(x, y, k, owner, team, id, src) {
-    this.emit(['X', rnd(x), rnd(y), rnd(k.ex * this.lv.soft), k.fx, id]);
+    this.blame = owner; this.emit(['X', rnd(x), rnd(y), rnd(k.ex * this.lv.soft), k.fx, id]); this.blame = 0;
     if (!k.sr) return;
     for (const s of this.ships) {
       if (!s.alive) continue;
@@ -320,7 +323,7 @@ class Game {
         const ox = h.x, oy = h.y; h.x += h.vx * DT / n; h.y += h.vy * DT / n;
         const m = h.kind === 'drohne' ? 0 : w.solid(h.x, h.y);
         if (m) {
-          if (k.dig && m === 1) { if (h.t - (h.dg || -1) > 0.03) { h.dg = h.t; if (auth) this.emit(['C', rnd(h.x), rnd(h.y), k.dig]); else w.carve(h.x, h.y, k.dig); } h.x = ox + (h.x - ox) * 0.75; h.y = oy + (h.y - oy) * 0.75; continue; }
+          if (k.dig && !isHard(m)) { if (h.t - (h.dg || -1) > 0.03) { h.dg = h.t; if (auth) this.emit(['C', rnd(h.x), rnd(h.y), k.dig]); else w.carve(h.x, h.y, k.dig); } h.x = ox + (h.x - ox) * 0.75; h.y = oy + (h.y - oy) * 0.75; continue; }
           if (k.bounce || k.stick) {
             const hx = w.solid(h.x, oy), hy = w.solid(ox, h.y); h.x = ox; h.y = oy;
             if (k.stick) {
@@ -479,6 +482,7 @@ class Game {
       for (const c of this.crates) if (Math.hypot(c.x - s.x, c.y - s.y) < s.r + 13) { this.take(s, c); break; }
     }
     this.stepShots();
+    if (this.host) for (const f of this.fuse.splice(0)) { if ((f.t -= DT) > 0) this.fuse.push(f); else this.boom(f.x, f.y, K_TNT, f.o, -1, 0, 'Sprengstoff'); } else this.world.tnt.length = 0;
     for (const c of this.crates) c.t += DT;
     if (this.host && !this.over) this.rules();
   }
@@ -584,5 +588,6 @@ class Game {
 }
 Game.cos = []; Game.sin = [];
 for (let i = 0; i < 14; i++) { Game.cos.push(Math.cos(i / 14 * 6.283185)); Game.sin.push(Math.sin(i / 14 * 6.283185)); }
+const K_TNT = { ex: 30, fx: 2, sr: 62, sd: 24 };
 const NAMES = { kugel: 'Kettengewehr', laser: 'Zwillingslaser', schrot: 'Schrotkanone', plasma: 'Plasmawerfer', turmkugel: 'Geschütz', bombe: 'Splitterbombe', feuer: 'Napalm' };
 for (const s of SPECIALS) NAMES[s.id] = NAMES[s.id] || s.name;
