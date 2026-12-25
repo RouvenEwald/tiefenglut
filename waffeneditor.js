@@ -34,12 +34,27 @@ class GunRange {
     const G = this.G = Object.create(Game.prototype); Object.assign(G, { cfg: { mode: 'test', goal: 1e9, players: [] }, me: 1, host: true, world: this.world, lv: this.world.lv, t: 0, wait: 0, over: null, ships: [], shots: [], crates: [], uid: 1, fx: [], out: [], carves: [], fuse: [], blame: 0, kinds: {}, guns: {}, linked: false, diff: DIFFS[0] });
     addGun(G, 'x', g, fair); G.addShip({ id: 1, team: 1, name: '', ship: this.ship(), main: 'x', sp: ['x', 'x'], human: 1, col: 0 }); G.addShip({ id: 2, team: 2, name: '', ship: 'brocken', main: 'mg', sp: ['mine', 'mine'], human: 0, col: 1 });
     const [a, b] = G.ships; this.a = a; this.b = b; Object.assign(a, { x: 46, y: this.H * 0.56, a: 0, alive: true, dd: 0 }); Object.assign(b, { x: this.W * 0.76, y: this.H * 0.56, a: Math.PI, alive: true }); this.hx = b.x; this.hy = b.y; this.log = []; this.main = g.slot === 'main'; this.sum = 0; this.v.parts.length = this.v.arcs.length = 0; this.v.cx = this.W / 2; this.v.cy = this.H / 2;
+    this.mine = !!g.stick; this.dir = 1; this.lead = this.solve(G.guns.x, G.kinds.x);
     const real = G.hurt; G.hurt = (s, d, by, src, x, y) => { if (s === b && d > 0) { const v = b.hp; real.call(G, s, d, by, src, x, y); this.log.push([G.t, v - b.hp]); b.hp = b.max; b.alive = true; } };
   }
+  /* Zielwinkel für fallende oder steigende Geschosse: Bahnen durchprobieren, die nächste nehmen */
+  solve(d, k) {
+    const a = this.a, b = this.b; if (k.stick) return 0.35; if (!k.g || k.home || Math.abs(k.g) < 0.05) return null; let best = null, bd = 1e9;
+    for (let i = -60; i <= 60; i++) {
+      const w = i * 0.02; let x = a.x + Math.cos(w) * 18, y = a.y + Math.sin(w) * 18, vx = Math.cos(w) * d.spd, vy = Math.sin(w) * d.spd, m = 1e9;
+      for (let t = 0; t < Math.min(k.life, 4) && m > 3; t += DT) {
+        vy += GRAV * k.g * 1.5 * DT; if (k.acc) { const v = Math.hypot(vx, vy) || 1, u = Math.min(k.vmax, v + k.acc * DT) / v; vx *= u; vy *= u; } if (k.drag) { vx *= 1 - k.drag * DT; vy *= 1 - k.drag * DT; }
+        x += vx * DT; y += vy * DT; if (this.world.solid(x, y) && !k.dig) break; m = Math.min(m, Math.hypot(x - this.hx, y - this.hy));
+      }
+      if (m + Math.abs(i) * 0.05 < bd) { bd = m + Math.abs(i) * 0.05; best = w; }
+    }
+    return best;
+  }
   step() {
-    const G = this.G, { a, b } = this; G.t += DT; const T = this.aim || [b.x, b.y], q = Math.atan2(T[1] - a.y, T[0] - a.x); a.a += clamp(angDiff(q, a.a), -5 * DT, 5 * DT); a.inv = b.inv = 0; a.hp = a.max;
+    const G = this.G, { a, b } = this; G.t += DT; const T = this.aim || [b.x, b.y], q = !this.aim && this.lead != null ? this.lead : Math.atan2(T[1] - a.y, T[0] - a.x);
+    if (this.mine) { this.gx = (this.gx || 0) + this.dir * 55 * DT; if (this.gx > 40 || this.gx < -this.W * 0.45) this.dir *= -1; } else this.gx = 0; /* bei Minen fliegt das Ziel tief hin und her */ a.a += clamp(angDiff(q, a.a), -5 * DT, 5 * DT); a.inv = b.inv = 0; a.hp = a.max;
     for (const w of a.w) w.held = false; if (Math.abs(angDiff(q, a.a)) < 0.06) G.fire(a, this.main ? 1 : 2); else G.fire(a, 0);
-    for (const [s, x, y] of [[a, 46, this.H * 0.56], [b, this.hx, this.hy]]) { s.stun = Math.max(0, s.stun - DT); s.vx += (x - s.x) * 30 * DT; s.vy += (y - s.y) * 30 * DT; s.vx *= 0.93; s.vy *= 0.93; s.x += s.vx * DT; s.y += s.vy * DT; }
+    for (const [s, x, y] of [[a, 46, this.H * 0.56], [b, this.hx + this.gx, this.mine ? this.H - 62 : this.hy]]) { s.stun = Math.max(0, s.stun - DT); s.vx += (x - s.x) * 30 * DT; s.vy += (y - s.y) * 30 * DT; s.vx *= 0.93; s.vy *= 0.93; s.x += s.vx * DT; s.y += s.vy * DT; }
     G.stepShots(); if (G.t % 9 < DT) this.world.reset(); this.log = this.log.filter(l => l[0] > G.t - 8);
   }
   dps() { return this.log.reduce((s, l) => s + l[1], 0) / clamp(this.G.t, 1, 8); }
@@ -51,6 +66,9 @@ class GunRange {
     const s = cv.width / this.W; c.setTransform(s, 0, 0, s, (Math.random() - 0.5) * v.shake * s * 0.5, (Math.random() - 0.5) * v.shake * s * 0.5); const g = c.createLinearGradient(0, 0, 0, this.H); g.addColorStop(0, '#120b18'); g.addColorStop(1, '#2d1a35'); c.fillStyle = g; c.fillRect(-9, -9, this.W + 18, this.H + 18); c.drawImage(this.world.cv, 0, 0);
     const all = () => true; for (const p of G.shots) { c.save(); if (p.k.own) { drawTrail(v, c, p.k, p, dt); c.translate(p.x, p.y); c.rotate(p.a); drawGun(c, p.k, p, v.t); } else { c.translate(p.x, p.y); drawShot(c, p.kind, p, v.t, '#ff5a5a'); } c.restore(); }
     for (const q of [this.a, this.b]) { c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.drawImage(shipSprite(q.ship, COLORS[q.col]), -20, -20, 40, 40); c.restore(); if (q.stun > 0) { c.globalCompositeOperation = 'lighter'; dot(c, '#9fe0ff', q.x + (Math.random() - 0.5) * 20, q.y + (Math.random() - 0.5) * 20, 9); c.globalCompositeOperation = 'source-over'; } }
+    /* Ladekreis um das Schiff, sobald die Waffe spürbar Pause macht */
+    const sp = this.a.w[0], m = this.a.m, load = this.main ? (m.cd >= 0.25 ? clamp(this.a.cd / m.cd, 0, 1) : 0) : sp.n <= 0 ? clamp(sp.rl / sp.d.rl, 0, 1) : 0;
+    if (load > 0) { c.lineWidth = 3; c.strokeStyle = 'rgba(246,235,220,.16)'; c.beginPath(); c.arc(this.a.x, this.a.y, 25, 0, 7); c.stroke(); c.strokeStyle = '#ffd166'; c.beginPath(); c.arc(this.a.x, this.a.y, 25, -1.57, -1.57 + 6.283 * (1 - load)); c.stroke(); const left = this.main ? this.a.cd : sp.rl; if ((this.main ? m.cd : sp.d.rl) > 1.5) { c.font = '700 11px Saira, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#ffd166'; c.fillText(left.toFixed(1).replace('.', ',') + ' s', this.a.x, this.a.y + 40); } }
     v.particles(c, all); c.globalCompositeOperation = 'lighter';
     for (const a of v.arcs) { c.globalAlpha = clamp(a.l / 0.2, 0, 1); for (let q = 0; q < 2; q++) { c.strokeStyle = q ? '#ffffff' : a.c || '#58b8ff'; c.lineWidth = q ? 1.2 : 4; const [x, y, X, Y] = a.p; c.beginPath(); c.moveTo(x, y); for (let j = 1; j < 6; j++) c.lineTo(x + (X - x) * j / 6 + (Math.random() - 0.5) * 9, y + (Y - y) * j / 6 + (Math.random() - 0.5) * 9); c.lineTo(X, Y); c.stroke(); } } c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }

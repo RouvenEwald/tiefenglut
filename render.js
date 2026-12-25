@@ -357,8 +357,11 @@ class View {
       const dn = b.id != null, w = i ? me.w[i - 1] : null, ok = !w || w.n > 0;
       c.globalAlpha = al * (ok ? 1 : 0.6); c.fillStyle = dn ? 'rgba(255,95,69,.6)' : 'rgba(20,10,20,.5)'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
       c.lineWidth = 2.5; c.strokeStyle = i ? 'rgba(246,235,220,.55)' : '#ff5f45'; c.stroke();
+      /* Ladekreis der Hauptwaffe. Schnelle Waffen (über 4 Schuss je Sekunde) sind praktisch immer bereit */
+      const cool = !i && me.m.cd >= 0.25 ? clamp(me.cd / me.m.cd, 0, 1) : 0, slow = cool > 0 && me.m.cd >= 0.8;
+      if (cool > 0) { c.strokeStyle = 'rgba(20,10,20,.75)'; c.lineWidth = 5; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.stroke(); c.strokeStyle = '#ffd166'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, -1.57, -1.57 + 6.283 * (1 - cool)); c.stroke(); }
       if (!ok) { c.strokeStyle = '#ffd166'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, -1.57, -1.57 + 6.283 * clamp(1 - w.rl / w.d.rl, 0, 1)); c.stroke(); }
-      c.save(); c.translate(b.x, b.y - (i ? 2 : 0)); c.globalAlpha = al * (ok ? 1 : 0.4); weaponIcon(c, i ? w.d : me.m, b.r * (i ? 0.95 : 0.85)); c.restore();
+      c.save(); c.translate(b.x, b.y - (i ? 2 : 0)); c.globalAlpha = al * (ok && !slow ? 1 : 0.4); weaponIcon(c, i ? w.d : me.m, b.r * (i ? 0.95 : 0.85)); c.restore();
       if (w && ok) { if (w.d.hold || w.d.ammo > 6) { c.fillStyle = '#ffd166'; c.fillRect(b.x - 14, b.y + b.r * 0.62, 28 * w.n / w.d.ammo, 3); } else for (let j = 0; j < w.d.ammo; j++) { c.fillStyle = j < w.n ? '#ffd166' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(b.x + (j - (w.d.ammo - 1) / 2) * 8, b.y + b.r * 0.68, 2.5, 0, 7); c.fill(); } }
       if (w && G.t < 8 && G.wait <= 0 || w && G.wait > 0) { c.globalAlpha = 0.95; this.text(w.d.name, b.x + (i === 1 ? 6 : 0), b.y - b.r - 6, '700 11px Saira, sans-serif', '#f6ebdc', 'center'); }
       c.globalAlpha = 1;

@@ -342,7 +342,8 @@ class Game {
       const wet = this.lv.liquid && h.y > w.liquidY;
       if (wet && this.lv.liquid === 'lava' && auth && h.kind !== 'drohne') { if (k.sr || k.own) this.pop(h); else this.emit(['R', h.id]); continue; }
       h.vy += GRAV * this.lv.g * k.g * 1.5 * DT;
-      if (k.wave) { const q = Math.cos(h.t * 12) * k.wave * 12 * DT, c = Math.cos(q), u = Math.sin(q), x = h.vx; h.vx = x * c - h.vy * u; h.vy = x * u + h.vy * c; h.a += q; }
+      if (k.wave) { /* Pendeln um die Schusslinie, abwechselnd links und rechts beginnend */
+        const q = ((h.wv ? 0 : k.wave) - Math.sin(h.t * 12) * k.wave * 12 * DT) * (h.id % 2 ? 1 : -1); h.wv = true; const c = Math.cos(q), u = Math.sin(q), x = h.vx; h.vx = x * c - h.vy * u; h.vy = x * u + h.vy * c; h.a += q; }
       if (k.own && !k.home) h.a = Math.atan2(h.vy, h.vx);
       if (k.acc) {
         if (k.home) { const o = this.target(h.x, h.y, h.team, 460, false); if (o) { const d = angDiff(Math.atan2(o.y - h.y, o.x - h.x), h.a); h.a += clamp(d, -k.home * DT, k.home * DT); } }
@@ -506,6 +507,7 @@ class Game {
         if (s.ta != null) s.a += angDiff(s.ta, s.a) * 0.35;
         f = s.f;
       }
+      if (!this.host && mine) { s.cd -= DT; if (f & 1 && s.cd <= 0 && !s.stun && !this.over) s.cd = s.m.cd; } /* Ladekreis beim Gast */
       if (!this.host) { if (mine) for (const q of s.w) if (q.n <= 0) q.rl -= DT * (s.t.reload || 1); continue; }
       if (!this.over) this.fire(s, f);
       if (lv.liquid === 'lava' && s.y > w.liquidY - s.r * 0.5) this.hurt(s, 34 * DT, 0, 'Lava');

@@ -38,7 +38,7 @@ function gunPower(g) {
   /* Die Zahlen sind an simulierten Duellen geeicht: gemessener Schaden pro Minute gegen eingebaute Waffen */
   const lead = Math.min(1, g.home / 3), aim = rad * 1.6 * (1 - lead * 0.8), many = g.n > 1;
   let p = clamp(0.35 + (g.spd + g.acc * 0.35) / 900, 0.4, 1.05) * (many && g.pat === 'rund' ? Math.min(1, 1.1 / g.n + lead * 0.4) : g.pat === 'neben' || g.pat === 'facher' && !many ? 1 : 1 / (1 + aim));
-  p = (p + sr / 260) * (1 + g.home * 0.28) * (1 + g.bounce / 700) * (g.dig ? 1.1 : 1) / (1 + g.wave / 17 * (1 - lead * 0.6) * (1 - Math.min(0.75, sr / 90))) / (1 + g.kick * Math.min(g.rate, 260 / Math.max(1, g.kick)) / 700);
+  p = (p + sr / 260) * (1 + g.home * 0.28) * (1 + g.bounce / 700) * (g.dig ? 1.1 : 1) / (1 + g.wave / 23 * (1 - lead * 0.6) * (1 - Math.min(0.75, sr / 90))) / (1 + g.kick * Math.min(g.rate, 260 / Math.max(1, g.kick)) / 700);
   const reach = Math.pow(clamp(g.spd * g.life / (1 + g.drag * 0.6) / 320, 0.12, 1), 0.7);
   let hit = g.dmg + g.sd * Math.min(0.95, 0.45 + sr / 130) + g.burst * (g.dmg * 0.35 + g.sd * 0.4 * (0.3 + sr / 340)) * 1.05 + (g.eff === 'brand' ? 6 : 0) + Math.abs(g.push) * 0.004;
   if (g.stick) { hit = (g.sd * (0.3 + sr / 170) + g.burst * g.sd * 0.1 + (g.eff === 'brand' ? 6 : 0)) * Math.sqrt(g.prox / 46); p = 0.5; }
@@ -83,7 +83,9 @@ function rollGun(g, slot) {
   for (const k of ['rate', 'dmg', 'sd', 'spd', 'life', 'ex', 'sr', 'acc']) j(k, 0.6, 1.5);
   if (R() < 0.3) { g.n = 1 + (R() * 6 | 0); g.pat = PATS[R() * 4 | 0][0]; g.spread = 8 + (R() * 38 | 0); }
   add('bounce', 0.22, 50, 95); add('home', 0.18, 1, 4); add('wave', 0.2, 15, 55); add('burst', 0.16, 3, 9); add('push', 0.2, -200, 320); add('kick', 0.15, 10, 80); add('dig', 0.1, 5, 12); add('g', 0.25, -60, 150); if (R() < 0.24) g.eff = EFFS[1 + (R() * 3 | 0)][0];
-  if (!g.stick) g.life = Math.max(g.life, Math.ceil(2600 / g.spd) / 10); /* soll den Gegner auch erreichen */
+  if (g.g > 60 && !g.stick) g.spd = Math.max(g.spd, 340); g.wave = Math.min(g.wave, Math.round(1900 / g.spd) * 5); /* sonst pendelt es am Gegner vorbei */
+  if (!g.stick) g.life = Math.max(g.life, Math.min(3, Math.ceil(3400 / g.spd) / 10)); /* soll den Gegner auch erreichen */
+  if (g.pat === 'facher' && g.n % 2 === 0) g.n++; /* sonst geht die Mitte des Fächers leer aus */
   Object.assign(g, fixGun(g)); level100(g); rollLook(g); g.name = rollName();
 }
 const rollName = () => { const R = Math.random; return GNAMES[0][R() * GNAMES[0].length | 0] + GNAMES[1][R() * GNAMES[1].length | 0]; };
