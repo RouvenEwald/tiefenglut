@@ -263,7 +263,11 @@ class View {
 
   shipDraw(G, s, t, dt, attract) {
     const c = this.c, x = s.x + s.ex, y = s.y + s.ey, col = COLORS[s.col], k = s.scale || 1, ca = Math.cos(s.a), sa = Math.sin(s.a), hl = HULLS[s.ship];
-    if (s.th) {
+    if (s.rv) { /* zwei kleine Bremsdüsen vorn */
+      const fx = hl.body[0][0] - 5; c.save(); c.translate(x, y); c.rotate(s.a); c.scale(k, k); c.globalCompositeOperation = 'lighter'; const l = 7 + Math.random() * 5;
+      for (const q of [-1, 1]) { c.fillStyle = 'rgba(255,130,40,.8)'; c.beginPath(); c.moveTo(fx, q * 3); c.lineTo(fx + l + 3, q * 8); c.lineTo(fx - 1, q * 7); c.fill(); c.fillStyle = 'rgba(255,240,180,.9)'; c.beginPath(); c.moveTo(fx, q * 4); c.lineTo(fx + l * 0.6 + 2, q * 7); c.lineTo(fx - 1, q * 6); c.fill(); dot(c, '#ff8a3a', fx + 3, q * 6, 9); }
+      c.restore(); if (Math.random() < dt * 40) { const q = Math.random() < 0.5 ? -6 : 6, v = 90 + Math.random() * 50; this.add(0, x + (ca * fx - sa * q) * k, y + (sa * fx + ca * q) * k, ca * v - sa * q * 5 + s.vx * 0.4, sa * v + ca * q * 5 + s.vy * 0.4, 0.26, 4 * k, Math.random() < 0.5 ? '#ff7a2b' : '#ffc04a'); }
+    } else if (s.th) {
       const nx = x + ca * (hl.noz[0] - 3) * k, ny = y + sa * (hl.noz[0] - 3) * k;
       if (Math.random() < dt * 55) this.add(0, nx, ny, -ca * (110 + Math.random() * 60) + s.vx * 0.4 + (Math.random() - 0.5) * 30, -sa * (110 + Math.random() * 60) + s.vy * 0.4 + (Math.random() - 0.5) * 30, 0.32, 5 * k, Math.random() < 0.5 ? '#ff7a2b' : '#ffc04a');
       c.save(); c.translate(x, y); c.rotate(s.a); c.scale(k, k); c.globalCompositeOperation = 'lighter'; const l = 10 + Math.random() * 7;
@@ -272,7 +276,7 @@ class View {
       dot(c, '#ff8a3a', hl.noz[0] - 5, 0, 17); c.restore();
     }
     c.save(); c.translate(x, y); c.rotate(s.a); if (s.inv > 0) c.globalAlpha = 0.55 + 0.35 * Math.sin(t * 22);
-    if (s.t.drill) { c.scale(k, k); drawShip(c, s.ship, col, s.th ? t : 0); } else c.drawImage(shipSprite(s.ship, col), -20 * k, -20 * k, 40 * k, 40 * k);
+    if (s.t.drill) { c.scale(k, k); drawShip(c, s.ship, col, s.th && !s.rv ? t : 0); } else c.drawImage(shipSprite(s.ship, col), -20 * k, -20 * k, 40 * k, 40 * k);
     c.restore();
     c.globalCompositeOperation = 'lighter';
     if (s.shield > 0) { c.strokeStyle = 'rgba(108,199,255,.8)'; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, s.r + 8 + Math.sin(t * 9), 0, 7); c.stroke(); dot(c, '#3f8fd0', x, y, s.r + 14); }
@@ -366,5 +370,6 @@ class View {
       if (w && G.t < 8 && G.wait <= 0 || w && G.wait > 0) { c.globalAlpha = 0.95; this.text(w.d.name, b.x + (i === 1 ? 6 : 0), b.y - b.r - 6, '700 11px Saira, sans-serif', '#f6ebdc', 'center'); }
       c.globalAlpha = 1;
     });
+    if (k.hasRb) drawRev(c, k.rb, al, G.t < 8);
   }
 }

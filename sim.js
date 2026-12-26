@@ -54,7 +54,7 @@ class Game {
         const gun = (l, i) => this.guns[i] || byId(l, i);
         this.ships.push({ ...d, t, m: gun(MAINS, d.main), w: d.sp.map(i => ({ d: gun(SPECIALS, i), n: gun(SPECIALS, i).ammo, rl: 0, cd: 0 })),
           x: 0, y: 0, vx: 0, vy: 0, a: -1.57, ex: 0, ey: 0, r: t.r * (d.scale || 1), hp: d.max, alive: false, life: 0, cd: 0, kills: 0, deaths: 0,
-          inv: 0, shield: 0, dd: 0, stun: 0, wait: 0, th: false, f: 0, last: 0, lastT: -99, crash: 0, crashSeen: 0, reveal: 0, heal: false, remote: this.host && d.human && d.id !== this.me });
+          inv: 0, shield: 0, dd: 0, stun: 0, wait: 0, th: false, rv: false, f: 0, last: 0, lastT: -99, crash: 0, crashSeen: 0, reveal: 0, heal: false, remote: this.host && d.human && d.id !== this.me });
         break;
       }
       case 'n': this.ships = this.ships.filter(s => s.id !== e[1]); break;
@@ -78,7 +78,7 @@ class Game {
       case 'D': this.world.fill(e[1], e[2], e[3]); break;
       case 'I': { const s = this.ship(e[1]); if (s && (this.host ? !s.remote : s.id === this.me)) { s.vx += e[2]; s.vy += e[3]; } break; }
       case 'Z': { const s = this.ship(e[1]); if (s) s.stun = e[2]; break; }
-      case 'K': { const s = this.ship(e[1]); if (s) { s.alive = false; s.wait = e[4]; s.th = false; } break; }
+      case 'K': { const s = this.ship(e[1]); if (s) { s.alive = false; s.wait = e[4]; s.th = s.rv = false; } break; }
       case 'G': this.crates.push({ id: e[1], ty: e[2], x: e[3], y: e[4], t: 0 }); break;
       case 'g': this.crates = this.crates.filter(c => c.id !== e[1]); break;
       case 'W': this.wave = e[1]; break;
@@ -127,10 +127,10 @@ class Game {
     s.stun = Math.max(0, s.stun - DT);
     if (inp.aim != null) { const d = angDiff(inp.aim, s.a), m = t.turn * DT * (inp.rate || 1) * (s.stun ? 0.35 : 1); s.a += clamp(d, -m, m); }
     else if (inp.turn) s.a += inp.turn * t.turn * 0.72 * DT * (s.stun ? 0.35 : 1);
-    s.th = !!inp.th && !s.stun;
+    s.th = !!inp.th && !s.stun; s.rv = s.th && !!inp.rv;
     const wet = lv.liquid === 'wasser' && s.y > w.liquidY;
     let ax = 0, ay = GRAV * lv.g * t.grav * (wet ? -0.25 : 1);
-    if (s.th) { ax += Math.cos(s.a) * t.thrust; ay += Math.sin(s.a) * t.thrust; }
+    if (s.th) { const f = s.rv ? -t.thrust * RUECK : t.thrust; ax += Math.cos(s.a) * f; ay += Math.sin(s.a) * f; }
     for (const h of this.shots) if (h.kind === 'loch' && h.t > h.k.open && !(h.team === s.team)) {
       const dx = h.x - s.x, dy = h.y - s.y, d = Math.hypot(dx, dy) || 1;
       if (d < h.k.pull) { const f = 340 * (1 - d / h.k.pull) + 60; ax += dx / d * f; ay += dy / d * f; }
@@ -152,7 +152,7 @@ class Game {
     if (!hit) return;
     if (hot) { if (this.host) this.hurt(s, 30 * DT, 0, 'Glut'); else s.crash += 30 * DT; if (Math.random() < 0.3) this.fx.push(['b', s.x + nx * -2, s.y + ny * -2, 0]); }
     const l = Math.hypot(nx, ny);
-    if (s.t.drill && s.th && hit > hard) { /* Maulwurf */
+    if (s.t.drill && s.th && !s.rv && hit > hard) { /* Maulwurf, bohrt nur mit der Nase voran */
       const cx = s.x + Math.cos(s.a) * 5, cy = s.y + Math.sin(s.a) * 5;
       if (this.host) this.emit(['C', rnd(cx), rnd(cy), s.r + 3]); else w.carve(cx, cy, s.r + 3);
       s.vx *= 0.965; s.vy *= 0.965;
@@ -564,7 +564,7 @@ class Game {
     if (ack > this.outBase) { this.out.splice(0, Math.min(this.out.length, ack - this.outBase)); this.outBase = ack; }
     return {
       k: 's', t: rnd(this.t, 100), w: rnd(Math.max(0, this.wait), 100), b: this.outBase, e: this.out.slice(0, 70), l: this.lives, wt: rnd(this.waveT),
-      s: this.ships.map(s => [s.id, rnd(s.x), rnd(s.y), rnd(s.vx), rnd(s.vy), rnd(s.a, 100), rnd(s.hp), (s.alive ? 1 : 0) | (s.th ? 2 : 0) | (s.heal ? 4 : 0) | (s.reveal > 0 ? 8 : 0), rnd(s.shield), rnd(s.dd), s.kills, s.deaths, s.w[0].n, rnd(s.w[0].rl), s.w[1].n, rnd(s.w[1].rl), rnd(s.wait), rnd(s.inv), s.life]),
+      s: this.ships.map(s => [s.id, rnd(s.x), rnd(s.y), rnd(s.vx), rnd(s.vy), rnd(s.a, 100), rnd(s.hp), (s.alive ? 1 : 0) | (s.th ? 2 : 0) | (s.heal ? 4 : 0) | (s.reveal > 0 ? 8 : 0) | (s.rv ? 16 : 0), rnd(s.shield), rnd(s.dd), s.kills, s.deaths, s.w[0].n, rnd(s.w[0].rl), s.w[1].n, rnd(s.w[1].rl), rnd(s.wait), rnd(s.inv), s.life]),
       o: this.shots.filter(h => h.k.sync).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
     };
   }
@@ -582,7 +582,7 @@ class Game {
       if (!me && s.life === q[18]) {
         const dx = s.x + s.ex - q[1], dy = s.y + s.ey - q[2];
         if (Math.hypot(dx, dy) < 90) { s.ex = dx; s.ey = dy; } else s.ex = s.ey = 0;
-        s.x = q[1]; s.y = q[2]; s.vx = q[3]; s.vy = q[4]; s.ta = q[5]; s.th = !!(q[7] & 2);
+        s.x = q[1]; s.y = q[2]; s.vx = q[3]; s.vy = q[4]; s.ta = q[5]; s.th = !!(q[7] & 2); s.rv = !!(q[7] & 16);
       }
       if (s.life === q[18]) { s.hp = q[6]; if (al === s.alive) { s.inv = q[17]; s.wait = q[16]; } }
       s.heal = !!(q[7] & 4); s.reveal = q[7] & 8 ? 0.3 : 0; s.shield = q[8]; s.dd = q[9]; s.kills = q[10]; s.deaths = q[11];
@@ -597,13 +597,13 @@ class Game {
 
   report() { /* Gast -> Gastgeber */
     const s = this.my; if (!s) return { k: 'i', a: this.got || 0, l: -1 };
-    return { k: 'i', a: this.got || 0, l: s.alive ? s.life : -1, x: rnd(s.x), y: rnd(s.y), vx: rnd(s.vx), vy: rnd(s.vy), r: rnd(s.a, 100), th: s.th ? 1 : 0, f: this.input.f, c: rnd(s.crash) };
+    return { k: 'i', a: this.got || 0, l: s.alive ? s.life : -1, x: rnd(s.x), y: rnd(s.y), vx: rnd(s.vx), vy: rnd(s.vy), r: rnd(s.a, 100), th: s.rv ? 2 : s.th ? 1 : 0, f: this.input.f, c: rnd(s.crash) };
   }
 
   remote(id, m) { /* Gastgeber: Meldung des Gasts */
     const s = this.ship(id); if (!s || m.l !== s.life || !s.alive || this.wait > 0) return;
     const dx = s.x + s.ex - m.x, dy = s.y + s.ey - m.y; if (Math.hypot(dx, dy) < 90) { s.ex = dx; s.ey = dy; } else s.ex = s.ey = 0;
-    s.x = m.x; s.y = m.y; s.vx = m.vx; s.vy = m.vy; s.ta = m.r; s.a = m.r; s.th = !!m.th; s.f = m.f;
+    s.x = m.x; s.y = m.y; s.vx = m.vx; s.vy = m.vy; s.ta = m.r; s.a = m.r; s.th = !!m.th; s.rv = m.th === 2; s.f = m.f;
     if (m.c > s.crashSeen) { const d = m.c - s.crashSeen; s.crashSeen = m.c; this.hurt(s, d, 0, 'Felswand'); }
   }
 

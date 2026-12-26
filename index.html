@@ -170,10 +170,10 @@ p{margin:0}
 <section class="screen scroll" id="help" hidden>
   <div class="top"><button class="back" id="help-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>So fliegst du</h2></div>
   <div class="card"><dl>
-    <dt>Links</dt><dd>Dein Daumen lenkt. Es gibt vier Arten: Gas-Ring, Klassisch, Zwei Zonen und Gyro (Handy neigen). Unter „Steuerung“ kannst du sie ausprobieren und einstellen.</dd>
+    <dt>Links</dt><dd>Dein Daumen lenkt. Es gibt vier Arten: Gas-Ring, Klassisch, Zwei Zonen und Gyro (Handy neigen). Unter „Steuerung“ kannst du sie ausprobieren und einstellen, auch das Rückwärtsfliegen.</dd>
     <dt>Rechts</dt><dd>Der große Knopf feuert, die zwei kleinen sind deine Spezialwaffen. Alle Knöpfe lassen sich verschieben.</dd>
     <dt>Fels</dt><dd>Lässt sich wegschießen. Harte Aufpraller kosten Hülle.</dd>
-    <dt>Plattform</dt><dd>Sanft landen repariert dein Schiff.</dd>
+    <dt>Plattform</dt><dd>Sanft landen und stehen bleiben repariert dein Schiff. Grüne Funken zeigen es an.</dd>
     <dt>Kisten</dt><dd>Bringen Reparatur, Munition, Schild oder Doppelschaden.</dd>
     <dt>Editor</dt><dd>Baue eigene Waffen und Welten mit Reglern, Zufall oder dem Finger. Welten gibt es von klein bis gigantisch. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
     <dt>Vollbild</dt><dd>In Safari auf Teilen tippen und „Zum Home-Bildschirm“ wählen. Von dort startet das Spiel ohne Adressleiste. Quer spielt es sich am besten.</dd>
@@ -191,7 +191,7 @@ p{margin:0}
 #try{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #o-form{display:grid;gap:16px;align-content:start;padding-bottom:12px}
 #steer{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#steer .pickbox{padding:8px 1px;text-align:center;font-size:15px}
-#o-gyro{display:grid;gap:10px}#o-gynote{color:var(--gold);font-size:15px}#o-gynote:empty{display:none}
+#o-gyro{display:grid;gap:10px}#o-gynote{color:var(--gold);font-size:15px}#o-gynote:empty{display:none}#o-revt{margin-top:6px}#o-revt:empty{display:none}.hd[hidden]{display:none}
 #steer-info{color:var(--dim);font-size:15px;margin-top:-6px}
 #sliders{display:grid;gap:6px}
 .sl{display:grid;grid-template-columns:1fr auto;align-items:baseline;font-weight:700}
@@ -215,6 +215,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
   <div class="top"><button class="back" id="einst-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>Steuerung</h2></div>
   <div class="scroll" id="o-form">
     <div id="steer"></div><p id="steer-info"></p>
+    <div id="o-rev"><div class="lab">Rückwärts fliegen</div><div class="seg"><button data-v="0">Aus</button><button data-v="1">An</button></div><p id="o-revt" role="status"></p></div>
     <div id="o-gyro" hidden><p id="o-gynote" role="status"></p><div><div class="lab">Neigen</div><div class="seg" id="o-gy"><button data-v="dreht">Dreht das Schiff</button><button data-v="zeigt">Zeigt die Richtung</button></div></div><div class="seg"><button id="o-zero">Haltung jetzt als Mitte</button><button id="o-flip">Richtung umkehren</button></div></div>
     <div id="sliders"></div>
     <div id="o-follow"><div class="lab">Mitte des Rings</div><div class="seg"><button data-v="1">Wo der Daumen aufsetzt</button><button data-v="0">Bleibt fest</button></div></div>
@@ -305,17 +306,17 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=9"></script>
-<script src="welt.js?v=9"></script>
-<script src="waffen.js?v=9"></script>
-<script src="world.js?v=9"></script>
-<script src="sim.js?v=9"></script>
-<script src="audio.js?v=9"></script>
-<script src="render.js?v=9"></script>
-<script src="controls.js?v=9"></script>
-<script src="editor.js?v=9"></script>
-<script src="waffeneditor.js?v=9"></script>
-<script src="net.js?v=9"></script>
-<script src="main.js?v=9"></script>
+<script src="data.js?v=10"></script>
+<script src="welt.js?v=10"></script>
+<script src="waffen.js?v=10"></script>
+<script src="world.js?v=10"></script>
+<script src="sim.js?v=10"></script>
+<script src="audio.js?v=10"></script>
+<script src="render.js?v=10"></script>
+<script src="controls.js?v=10"></script>
+<script src="editor.js?v=10"></script>
+<script src="waffeneditor.js?v=10"></script>
+<script src="net.js?v=10"></script>
+<script src="main.js?v=10"></script>
 </body>
 </html>

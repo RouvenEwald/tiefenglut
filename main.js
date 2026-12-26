@@ -282,7 +282,7 @@
   const size = () => { view.resize(); ctl.layout(); if (!$('edit').hidden) drawEdit(); }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250));
 
   /* ---------- Einstellungen ---------- */
-  const tryout = new Tryout($('try'), opt, () => my.ship), saveOpt = () => { store.set('opt', opt); store.set('lay', lay); };
+  const tryout = new Tryout($('try'), opt, () => my.ship), saveOpt = () => { store.set('opt', opt); TG.tryout = tryout; store.set('lay', lay); };
   boxes($('steer'), STEER, m => m.name, id => { opt.mode = id; tryout.st.up(); if (id === 'gyro') Gyro.start().then(() => setTimeout(gyroNote, 1200)); drawOpt(); });
   const gyroNote = () => { $('o-gynote').textContent = opt.mode === 'gyro' ? Gyro.hint() : ''; };
   /* Safari vergisst die Erlaubnis beim Neuladen, deshalb bei der nächsten Berührung erneut fragen */
@@ -292,22 +292,24 @@
     $('steer-info').textContent = byId(STEER, opt.mode).info + '.';
     const f = $('sliders'); f.innerHTML = '';
     for (const [k, name, a, b, st, unit, only] of SLIDERS) {
-      const spin = opt.mode === 'klassisch' || opt.mode === 'gyro' && opt.gy === 'dreht'; if (only && !only.split(' ').includes(opt.mode) || k === 'curve' && !spin) continue; const max = k === 'turn' && !spin ? 100 : b;
+      const spin = opt.mode === 'klassisch' || opt.mode === 'gyro' && opt.gy === 'dreht'; if (only && !only.split(' ').includes(opt.mode) || k === 'curve' && !spin || k === 'rt' && !opt.rev) continue; const max = k === 'turn' && !spin ? 100 : b;
       const l = document.createElement('label'); l.className = 'sl'; l.innerHTML = `<span>${name}</span><output></output><input type="range" id="o-${k}" min="${a}" max="${max}" step="${st}">`;
-      const i = l.lastChild, out = l.children[1], say = () => { out.textContent = String(+(+i.value).toFixed(1)).replace('.', ',') + unit; }; i.value = opt[k]; say();
+      const i = l.lastChild, out = l.children[1], say = () => { out.textContent = String(+(+i.value).toFixed(2)).replace('.', ',') + unit; }; i.value = opt[k]; say();
       i.oninput = () => { opt[k] = +i.value; say(); ctl.layout(); saveOpt(); }; f.append(l);
     }
+    for (const b of $('o-rev').querySelectorAll('button')) pressed(b, (b.dataset.v === '1') === opt.rev); $('o-revt').textContent = opt.rev ? byId(STEER, opt.mode).rev : '';
     $('o-gyro').hidden = opt.mode !== 'gyro'; for (const b of $('o-gy').children) pressed(b, b.dataset.v === opt.gy); pressed($('o-flip'), opt.flip);
     $('o-follow').hidden = opt.mode === 'zonen' || opt.mode === 'gyro'; for (const b of $('o-follow').querySelectorAll('button')) pressed(b, (b.dataset.v === '1') === opt.follow);
     ctl.layout(); saveOpt();
   }
   for (const b of $('o-follow').querySelectorAll('button')) b.onclick = () => { opt.follow = b.dataset.v === '1'; Sound.play('klick'); drawOpt(); };
+  for (const b of $('o-rev').querySelectorAll('button')) b.onclick = () => { opt.rev = b.dataset.v === '1'; tryout.st.up(); tryout.rb.id = null; Sound.play('klick'); drawOpt(); };
   for (const b of $('o-gy').children) b.onclick = () => { opt.gy = b.dataset.v; Gyro.zero(); Sound.play('klick'); drawOpt(); };
   $('o-flip').onclick = () => { opt.flip = !opt.flip; Sound.play('klick'); drawOpt(); }; $('o-zero').onclick = $('p-zero').onclick = () => { Gyro.zero(); Sound.play('klick'); };
   const openOpt = () => { setTimeout(gyroNote, 1200); Sound.init(); ctl.reset(); $('einst').hidden = false; $('o-form').scrollTop = 0; drawOpt(); };
   $('b-opt').onclick = $('p-opt').onclick = openOpt;
   $('einst-back').onclick = () => { $('einst').hidden = true; tryout.st.up(); };
-  $('o-std').onclick = () => { const m = opt.mode; Object.assign(opt, OPT0, { mode: m }); drawOpt(); };
+  $('o-std').onclick = () => { const { mode, rev } = opt; Object.assign(opt, OPT0, { mode, rev }); drawOpt(); };
 
   /* Knöpfe verschieben: ziehen, antippen für die Größe */
   let sel = 'fire';
@@ -319,6 +321,7 @@
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) d.addEventListener(n, () => { if (g) { g = null; saveOpt(); } });
   }
   function drawEdit() {
+    hand.rev.hidden = !ctl.hasRb; if (sel === 'rev' && !ctl.hasRb) sel = 'fire';
     for (const { id } of ITEMS) {
       const b = ctl.box[id], d = hand[id]; Object.assign(d.style, { left: b.x - b.w / 2 + 'px', top: b.y - b.h / 2 + 'px', width: b.w + 'px', height: b.h + 'px' }); d.classList.toggle('on', id === sel);
       const w = { fire: my.main, s1: my.sp[0], s2: my.sp[1] }[id], cv = d.firstChild; cv.hidden = !w;
@@ -326,7 +329,7 @@
       if (w) { const n = Math.round(b.w * 2); if (cv.width !== n || cv.dataset.w !== w) { cv.width = cv.height = n; cv.dataset.w = w; const c = cv.getContext('2d'); c.translate(n / 2, n / 2); weaponIcon(c, own ? { own } : w, n * 0.46); } }
     }
     /* Überschneidungen melden, denn dann trifft der Daumen das Falsche */
-    const T = ['stick', 'fire', 's1', 's2', 'pause'], bad = []; for (const { id } of ITEMS) hand[id].classList.remove('bad');
+    const T = ['stick', 'fire', 's1', 's2', 'pause', ...(ctl.hasRb ? ['rev'] : [])], bad = []; for (const { id } of ITEMS) hand[id].classList.remove('bad');
     T.forEach((p, i) => T.slice(i + 1).forEach(q => { const a = ctl.box[p], b = ctl.box[q]; if (Math.hypot(a.x - b.x, a.y - b.y) < (a.w + b.w) / 2 - 3) { bad.push([p, q]); hand[p].classList.add('bad'); hand[q].classList.add('bad'); } }));
     const nm = id => ITEMS.find(i => i.id === id).name, sl = $('e-size'), st = sel === 'stick';
     $('e-name').textContent = nm(sel); $('e-warn').textContent = bad.length ? nm(bad[0][0]) + ' und ' + nm(bad[0][1]) + ' überlappen sich' : 'Ziehen zum Verschieben, antippen für die Größe';
@@ -334,7 +337,7 @@
     $('e-div').hidden = opt.mode !== 'zonen'; Object.assign($('e-div').style, { top: ctl.stick.div + 'px', left: ctl.left ? '0' : '55%' });
   }
   $('e-size').oninput = () => { const v = +$('e-size').value; if (sel === 'stick') { opt.size = v; ctl.layout(); } else ctl.put(sel, null, null, v / 100); drawEdit(); saveOpt(); };
-  $('e-flip').onclick = () => { const xs = ITEMS.map(({ id }) => [id, ctl.box[id].x, ctl.box[id].y]); for (const [id, x, y] of xs) if (['stick', 'fire', 's1', 's2'].includes(id)) ctl.put(id, view.w - x, y); drawEdit(); saveOpt(); };
+  $('e-flip').onclick = () => { const xs = ITEMS.map(({ id }) => [id, ctl.box[id].x, ctl.box[id].y]); for (const [id, x, y] of xs) if (['stick', 'fire', 's1', 's2', 'rev'].includes(id)) ctl.put(id, view.w - x, y); drawEdit(); saveOpt(); };
   $('e-std').onclick = () => { lay[ctl.side] = {}; ctl.layout(); drawEdit(); saveOpt(); };
   $('o-edit').onclick = () => { $('edit').hidden = false; ctl.layout(); drawEdit(); };
   $('e-ok').onclick = () => { $('edit').hidden = true; saveOpt(); drawOpt(); };
@@ -348,7 +351,7 @@
     const run = attract || (!paused && !waiting);
     if (run) {
       if (!attract && G.wait > 0) Gyro.zero(); /* so wie du es beim Start hältst, ist geradeaus */
-      if (!attract) { G.input = $('pause').hidden ? ctl.read() : { aim: null, turn: 0, th: false, f: 0 }; const me = G.my; Sound.thrust(me && me.alive && me.th ? 1 : 0); }
+      if (!attract) { G.input = $('pause').hidden ? ctl.read(G.my ? G.my.a : 0) : { aim: null, turn: 0, th: false, f: 0 }; const me = G.my; Sound.thrust(me && me.alive && me.th ? me.rv ? 0.65 : 1 : 0); }
       acc = Math.min(acc + dt, 0.12); while (acc >= DT) { G.step(); acc -= DT; }
       if (!attract && G.over && !ended && G.t - G.over.t > 1.6) finish();
     }
