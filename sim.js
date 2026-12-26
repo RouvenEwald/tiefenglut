@@ -232,7 +232,7 @@ class Game {
     if (k.dirt) this.emit(['D', rnd(x), rnd(y), k.dirt]);
     if (k.eff === 'blitz') for (const s of this.ships) if (s.alive && s.team !== h.team && s.inv <= 0 && this.t > (s.stunOk || 0) && Math.hypot(s.x - h.x, s.y - h.y) < k.sr + s.r) { s.stunOk = this.t + 2.2; this.emit(['Z', s.id, 0.5]); }
     const room = kind => 80 - this.shots.reduce((a, q) => a + (q.o === h.o && q.kind === kind ? 1 : 0), 0);
-    if (k.eff === 'brand') for (let i = Math.min(3, room('feuer') - 44); i > 0; i--) this.shoot('feuer', h, x, y, (R() - 0.5) * 150, -R() * 110, 1.4 + R());
+    if (k.eff === 'brand') for (let i = Math.min(3, room(h.kind + '^') - 44); i > 0; i--) this.shoot(h.kind + '^', h, x, y, (R() - 0.5) * 150, -R() * 110, 1.4 + R());
     if (k.burst) { const kind = h.kind + '~', n = Math.min(k.burst, room(kind)), a0 = R() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283, v = 110 + R() * 110; this.shoot(kind, h, x - h.vx * 0.015, y - h.vy * 0.015, Math.cos(a) * v, Math.sin(a) * v - 50, 0.8 + R() * 0.8); } }
   }
 
@@ -266,11 +266,11 @@ class Game {
     const R = Math.random;
     s.cd -= DT;
     const rlf = s.t.reload || 1;
-    for (const w of s.w) { w.cd -= DT; if (w.n <= 0) { w.rl -= DT * rlf; if (w.rl <= 0) { w.n = w.d.ammo; w.rl = 0; } } else if (w.n < w.d.ammo && w.idle > 2.5) { w.n++; w.idle = 1; } w.idle = (w.idle || 0) + DT; }
+    for (const w of s.w) { w.cd -= DT; if (w.n <= 0) { w.rl -= DT * rlf; if (w.rl <= 1e-6) { w.n = w.d.ammo; w.rl = 0; } } else if (w.n < w.d.ammo && w.idle > 2.5) { w.n++; w.idle = 1; } w.idle = (w.idle || 0) + DT; }
     if (s.stun) return;
     const mx = s.r + 4;
-    if (f & 1 && s.cd <= 0) {
-      const m = s.m; s.cd = Math.max(m.cd, s.cd + m.cd); s.reveal = 1.2; if (s.inv > 0) s.inv = Math.min(s.inv, 0.25);
+    if (f & 1 && s.cd <= 1e-6) {
+      const m = s.m; s.cd = m.cd + (s.cd > -DT ? s.cd : 0); /* Rest mitnehmen, sonst kommt je Schuss ein Bild dazu */ s.reveal = 1.2; if (s.inv > 0) s.inv = Math.min(s.inv, 0.25);
       let a = s.a;
       if (s.human) { /* kleine Zielhilfe für die Daumen */
         let bd = 0.2;
@@ -288,8 +288,8 @@ class Game {
     for (let i = 0; i < 2; i++) {
       const w = s.w[i], bit = 2 << i, on = f & bit;
       if (!on) { w.held = false; continue; }
-      if (w.n <= 0 || w.cd > 0 || (w.held && !w.d.hold && !s.bot && w.d.id !== 'blitz')) continue;
-      w.held = true; w.cd = w.d.cd; w.idle = 0; s.reveal = 1.2; s.inv = 0;
+      if (w.n <= 0 || w.cd > 1e-6 || (w.held && !w.d.hold && !s.bot && w.d.id !== 'blitz')) continue;
+      w.held = true; w.cd = w.d.cd + (w.cd > -DT ? w.cd : 0); w.idle = 0; s.reveal = 1.2; s.inv = 0;
       if (--w.n <= 0) w.rl = w.d.rl;
       this.special(s, w.d);
     }
@@ -507,7 +507,7 @@ class Game {
         if (s.ta != null) s.a += angDiff(s.ta, s.a) * 0.35;
         f = s.f;
       }
-      if (!this.host && mine) { s.cd -= DT; if (f & 1 && s.cd <= 0 && !s.stun && !this.over) s.cd = s.m.cd; } /* Ladekreis beim Gast */
+      if (!this.host && mine) { s.cd -= DT; if (f & 1 && s.cd <= 1e-6 && !s.stun && !this.over) s.cd = s.m.cd + (s.cd > -DT ? s.cd : 0); } /* Ladekreis beim Gast */
       if (!this.host) { if (mine) for (const q of s.w) if (q.n <= 0) q.rl -= DT * (s.t.reload || 1); continue; }
       if (!this.over) this.fire(s, f);
       if (lv.liquid === 'lava' && s.y > w.liquidY - s.r * 0.5) this.hurt(s, 34 * DT, 0, 'Lava');

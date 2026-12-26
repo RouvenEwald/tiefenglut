@@ -146,7 +146,7 @@
   }
   const keepGun = s => { const g = fixGun(s), i = guns.findIndex(x => x.id === g.id); if (i < 0) guns.unshift(g); else guns[i] = g; saveGuns(); return g; };
   function testGun(s) { const g = keepGun(s), p = { ...my, guns: [g, ...my.guns] }; if (g.slot === 'main') p.main = g.id; else p.sp = [g.id, my.sp.find(i => i !== g.id)]; testing = 'waffe'; begin({ level: 'pilz', seed: seed(), mode: 'duell', goal: 5, bots: 1, diff: 0, fair: set.fair, players: [p] }); }
-  const gunEd = new GunEditor({ ship: () => my.ship, click: () => { Sound.init(); Sound.play('klick'); }, close: s => { keepGun(s); show('waffen'); }, test: testGun }); TG.gunEd = gunEd; TG.guns = guns;
+  const gunEd = new GunEditor({ ship: () => my.ship, fair: () => set.fair === 0 ? 0 : 1, setFair: v => { set.fair = v; changedQuiet(); }, click: () => { Sound.init(); Sound.play('klick'); }, close: s => { keepGun(s); show('waffen'); }, test: testGun }); TG.gunEd = gunEd; TG.guns = guns;
   const newG = slot => { Sound.init(); Sound.play('klick'); if (guns.length >= 60) { gnote('60 Waffen sind das Maximum. Lösch erst eine.'); return; } const g = newGun(slot); rollGun(g, slot); gnote(''); show('waffe'); gunEd.open(g, false); };
   $('g-new').onclick = () => newG('main'); $('g-new2').onclick = () => newG('spec'); $('gun-e').onclick = () => { Sound.init(); show('waffen'); }; $('waffen-back').onclick = () => show('title');
   $('g-load').onclick = async () => { const g = await codeToGun($('g-code').value); if (!g) { gnote('Das ist kein gültiger Waffen-Code.'); return; } if (guns.some(x => x.id === g.id)) g.id = 'g' + uid().slice(1); guns.unshift(g); guns.length = Math.min(60, guns.length); saveGuns(); $('g-code').value = ''; gnote('„' + g.name + '“ ist geladen.'); drawGuns(); };

@@ -209,8 +209,8 @@ class View {
     for (const k of G.crates) if (vis(k.x, k.y)) this.crate(k, t);
     for (const h of G.shots) if (vis(h.x, h.y, 90) && !(h.hold > 0.05)) {
       if (h.k.own) { drawTrail(this, c, h.k, h, dt); c.save(); c.translate(h.x, h.y); c.rotate(h.a); drawGun(c, h.k, h, t); c.restore(); continue; }
-      const o = G.ship(h.o); c.save(); c.translate(h.x, h.y); if (!['granate', 'splitter', 'erde', 'drohne', 'feuer', 'loch'].includes(h.kind)) c.rotate(h.a); else if (h.kind === 'granate' || h.kind === 'splitter' || h.kind === 'erde') c.rotate(h.t * 7);
-      drawShot(c, h.kind, h, t, o ? COLORS[o.col] : '#ff5a5a'); c.restore();
+      const o = G.ship(h.o), kd = h.k.as || h.kind; c.save(); c.translate(h.x, h.y); if (!['granate', 'splitter', 'erde', 'drohne', 'feuer', 'loch'].includes(kd)) c.rotate(h.a); else if (kd === 'granate' || kd === 'splitter' || kd === 'erde') c.rotate(h.t * 7);
+      drawShot(c, kd, h, t, o ? COLORS[o.col] : '#ff5a5a'); c.restore();
       if (Math.random() < dt * 40) { if (h.kind === 'rakete' || h.kind === 'bohrer') this.add(1, h.x - Math.cos(h.a) * 9, h.y - Math.sin(h.a) * 9, 0, -8, 0.7, 7, ''); else if (h.kind === 'sucher') this.add(0, h.x, h.y, 0, 0, 0.35, 5, '#9a5bff'); }
       if (h.kind === 'loch' && h.t > h.k.open && Math.random() < dt * 50) { const a = Math.random() * 6.28, d = 60 + Math.random() * 90; this.add(0, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, -Math.cos(a) * d * 2.6 - Math.sin(a) * 90, -Math.sin(a) * d * 2.6 + Math.cos(a) * 90, 0.42, 4, '#b98aff'); }
     }
@@ -362,7 +362,7 @@ class View {
       if (cool > 0) { c.strokeStyle = 'rgba(20,10,20,.75)'; c.lineWidth = 5; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.stroke(); c.strokeStyle = '#ffd166'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, -1.57, -1.57 + 6.283 * (1 - cool)); c.stroke(); }
       if (!ok) { c.strokeStyle = '#ffd166'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y, b.r, -1.57, -1.57 + 6.283 * clamp(1 - w.rl / w.d.rl, 0, 1)); c.stroke(); }
       c.save(); c.translate(b.x, b.y - (i ? 2 : 0)); c.globalAlpha = al * (ok && !slow ? 1 : 0.4); weaponIcon(c, i ? w.d : me.m, b.r * (i ? 0.95 : 0.85)); c.restore();
-      if (w && ok) { if (w.d.hold || w.d.ammo > 6) { c.fillStyle = '#ffd166'; c.fillRect(b.x - 14, b.y + b.r * 0.62, 28 * w.n / w.d.ammo, 3); } else for (let j = 0; j < w.d.ammo; j++) { c.fillStyle = j < w.n ? '#ffd166' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(b.x + (j - (w.d.ammo - 1) / 2) * 8, b.y + b.r * 0.68, 2.5, 0, 7); c.fill(); } }
+      if (w && ok) { if (w.d.ammo > 6) { c.fillStyle = '#ffd166'; c.fillRect(b.x - 14, b.y + b.r * 0.62, 28 * w.n / w.d.ammo, 3); } else for (let j = 0; j < w.d.ammo; j++) { c.fillStyle = j < w.n ? '#ffd166' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(b.x + (j - (w.d.ammo - 1) / 2) * 8, b.y + b.r * 0.68, 2.5, 0, 7); c.fill(); } }
       if (w && G.t < 8 && G.wait <= 0 || w && G.wait > 0) { c.globalAlpha = 0.95; this.text(w.d.name, b.x + (i === 1 ? 6 : 0), b.y - b.r - 6, '700 11px Saira, sans-serif', '#f6ebdc', 'center'); }
       c.globalAlpha = 1;
     });

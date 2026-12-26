@@ -64,7 +64,7 @@ class GunRange {
     this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= DT) { this.step(); this.acc -= DT; }
     this.loud = Math.max(0, this.loud - dt); const snd = Sound.on, v = this.v, G = this.G; Sound.on = snd && this.loud > 0; v.t += dt; for (const e of G.fx) v.event(e, G); G.fx.length = 0; Sound.on = snd; v.stepParts(dt);
     const s = cv.width / this.W; c.setTransform(s, 0, 0, s, (Math.random() - 0.5) * v.shake * s * 0.5, (Math.random() - 0.5) * v.shake * s * 0.5); const g = c.createLinearGradient(0, 0, 0, this.H); g.addColorStop(0, '#120b18'); g.addColorStop(1, '#2d1a35'); c.fillStyle = g; c.fillRect(-9, -9, this.W + 18, this.H + 18); c.drawImage(this.world.cv, 0, 0);
-    const all = () => true; for (const p of G.shots) { c.save(); if (p.k.own) { drawTrail(v, c, p.k, p, dt); c.translate(p.x, p.y); c.rotate(p.a); drawGun(c, p.k, p, v.t); } else { c.translate(p.x, p.y); drawShot(c, p.kind, p, v.t, '#ff5a5a'); } c.restore(); }
+    const all = () => true; for (const p of G.shots) { c.save(); if (p.k.own) { drawTrail(v, c, p.k, p, dt); c.translate(p.x, p.y); c.rotate(p.a); drawGun(c, p.k, p, v.t); } else { c.translate(p.x, p.y); drawShot(c, p.k.as || p.kind, p, v.t, '#ff5a5a'); } c.restore(); }
     for (const q of [this.a, this.b]) { c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.drawImage(shipSprite(q.ship, COLORS[q.col]), -20, -20, 40, 40); c.restore(); if (q.stun > 0) { c.globalCompositeOperation = 'lighter'; dot(c, '#9fe0ff', q.x + (Math.random() - 0.5) * 20, q.y + (Math.random() - 0.5) * 20, 9); c.globalCompositeOperation = 'source-over'; } }
     /* Ladekreis um das Schiff, sobald die Waffe spürbar Pause macht */
     const sp = this.a.w[0], m = this.a.m, load = this.main ? (m.cd >= 0.25 ? clamp(this.a.cd / m.cd, 0, 1) : 0) : sp.n <= 0 ? clamp(sp.rl / sp.d.rl, 0, 1) : 0;
@@ -85,19 +85,25 @@ class GunEditor {
   open(g, named = true) { this.named = named; this.s = JSON.parse(JSON.stringify(g)); this.hist = []; this.open_ = true; this.$('g-name').value = this.s.name; this.setTab(0); this.changed(); }
   resume() { this.open_ = true; this.panel(); this.changed(); }
   mark() { const j = JSON.stringify(this.s); if (this.hist[this.hist.length - 1] !== j) this.hist.push(j); if (this.hist.length > 60) this.hist.shift(); }
-  changed(loud) { const f = this.f = fixGun(this.s); this.range.load(f, true); if (loud) this.range.loud = 2.5; const p = gunPower(f); this.$('g-bar').style.setProperty('--v', Math.min(100, p / 2) + '%'); this.$('g-bar').classList.toggle('w', p > 100); this.pw = p; this.say(); }
-  say() { const p = this.pw, d = Math.round(this.range.G ? this.range.dps() : 0), t = 'Stärke ' + p + (p >= 200 ? ': braucht im ausgeglichenen Modus ' + String(Math.round(p / 10) / 10).replace('.', ',') + '-mal so lang zum Nachladen' : p > 102 ? ': lädt im ausgeglichenen Modus ' + Math.round(p - 100) + ' % langsamer' : p < 70 ? ': noch Luft nach oben' : ' von 100') + ' · Schaden ' + d + '/s'; if (this.$('g-state').textContent !== t) this.$('g-state').textContent = t; }
+  changed(loud) {
+    const f = this.f = fixGun(this.s), p = this.pw = gunPower(f), fair = this.on.fair(); this.q = fair ? fairShare(f) : 1; this.range.load(f, fair); if (loud) this.range.loud = 2.5;
+    this.$('g-bar').style.setProperty('--v', Math.min(100, p / 2) + '%'); this.$('g-bar').classList.toggle('w', p > 100); this.say(); for (const f of this.outs || []) f();
+  }
+  say() {
+    const p = this.pw, d = Math.round(this.range.G ? this.range.dps() : 0), t = 'Stärke ' + p + (p <= 102 ? p < 70 ? ': noch Luft nach oben' : ' von 100' : this.q < 1 ? ': im Ausgleich zählen ' + Math.max(1, Math.round(this.q * 100)) + ' % vom Schaden' : ': ohne Ausgleich voller Schaden') + ' · Schaden ' + d + '/s';
+    if (this.$('g-state').textContent !== t) this.$('g-state').textContent = t;
+  }
   tick(dt) { if (!this.open_) return; this.range.tick(dt); this.n = (this.n || 0) + dt; if (this.n > 0.5) { this.n = 0; this.say(); } }
   setTab(n) { this.tab = n; [...this.$('g-tabs').children].forEach((b, i) => b.setAttribute('aria-selected', i === n)); this.panel(); this.$('g-panel').scrollTop = 0; }
 
   panel() {
-    const P = this.$('g-panel'), s = this.s, top = P.scrollTop; P.textContent = '';
+    const P = this.$('g-panel'), s = this.s, top = P.scrollTop; P.textContent = ''; this.outs = [];
     const el = (tag, cls, txt, par = P) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.append(e); return e; };
     const btn = (txt, fn, cls = 'btn', par) => { const b = el('button', cls, txt, par); b.onclick = () => { this.on.click(); fn(); }; return b; };
     const change = f => { this.mark(); f(); this.panel(); this.changed(true); };
     const key = k => {
-      const [n, a, b, st, u] = GSL[k], l = el('label', 'sl'); el('span', '', n, l); const o = el('output', '', '', l), i = el('input', '', null, l); i.type = 'range'; i.min = a; i.max = k === 'rate' ? Math.min(b, 40 / s.n) : b; i.step = st; i.value = s[k]; let held = false, w = 0;
-      const say = () => { const v = +i.value; o.textContent = (['bounce', 'home', 'wave', 'drag', 'dig', 'sd', 'sr', 'ex', 'push', 'burst', 'kick', 'acc'].includes(k) && !v ? 'aus' : String(v).replace('.', ',') + u); }; say();
+      const [n, a, b, st, u] = GSL[k], l = el('label', 'sl'); el('span', '', n, l); const o = el('output', '', '', l), i = el('input', '', null, l); i.type = 'range'; i.min = a; i.max = b; if (k === 'iv') i.min = Math.max(a, Math.ceil(s.n * 2.5) / 100); i.step = st; i.value = s[k]; let held = false, w = 0;
+      const say = () => { const v = +i.value; o.textContent = (['bounce', 'home', 'wave', 'drag', 'dig', 'sd', 'sr', 'ex', 'push', 'burst', 'kick', 'acc'].includes(k) && !v ? 'aus' : (k === 'iv' ? v.toFixed(2) : String(v)).replace('.', ',') + u) + ((k === 'dmg' || k === 'sd') && v && this.q < 1 ? ' → ' + String(Math.round(v * this.q * 10) / 10).replace('.', ',') : ''); }; say(); this.outs.push(say);
       i.oninput = () => { if (!held) { this.mark(); held = true; } s[k] = +i.value; say(); if (!w) w = setTimeout(() => { w = 0; this.changed(k === 'pitch'); }, 90); }; i.onchange = () => { held = false; if (k === 'n') this.panel(); };
     };
     const seg = (name, list, k) => { const d = el('div'); el('div', 'lab', name, d); const g = el('div', 'seg', null, d); for (const [v, t] of list) btn(t, () => change(() => { s[k] = v; }), '', g).setAttribute('aria-pressed', s[k] === v); };
@@ -109,10 +115,12 @@ class GunEditor {
       const two = el('div', 'two'); btn('Alles zufällig', () => change(() => { const n = s.name; rollGun(s, s.slot); if (this.named) s.name = n; this.$('g-name').value = s.name; }), 'btn hot', two); btn('Auf Stärke 100', () => change(() => { Object.assign(s, fixGun(s)); level100(s); }), 'btn', two);
       seg('Platz', [['main', 'Hauptwaffe'], ['spec', 'Spezialwaffe']], 'slot');
       const d = el('div'); el('div', 'lab', 'Vorlage laden', d); const g = el('div', 'seg', null, d); PRESETS.forEach((p, i) => { if (p[1].slot === s.slot) btn(p[0], () => change(() => { const { id, name } = s; Object.assign(s, preset(i), { id, name }); }), '', g); });
-      ['rate', ...(s.slot === 'spec' ? ['ammo', 'rl'] : []), 'n'].forEach(key); if (s.n > 1) seg('Anordnung', PATS, 'pat'); if (!(s.n > 1 && s.pat === 'neben') && !(s.n < 2 && s.pat === 'facher')) key('spread'); key('spd'); key('kick');
+      ['iv', ...(s.slot === 'spec' ? ['ammo', 'rl'] : []), 'n'].forEach(key); if (s.n > 1) seg('Anordnung', PATS, 'pat'); if (!(s.n > 1 && s.pat === 'neben') && !(s.n < 2 && s.pat === 'facher')) key('spread'); key('spd'); key('kick');
     } else if (this.tab === 1) {
       seg('Verhalten', [[0, 'Fliegt'], [1, 'Klebt und lauert (Mine)']], 'stick'); if (s.stick) key('prox'); for (const k of ['g', ...(s.stick ? [] : ['life']), 'acc', ...(s.stick ? [] : ['bounce']), 'home', 'wave', 'drag', ...(s.stick ? [] : ['dig'])]) key(k);
-    } else if (this.tab === 2) { if (!s.stick) key('dmg'); ['sd', 'sr', 'ex', 'push'].forEach(key); el('p', 'dim', 'Druckwelle unter null zieht Schiffe an.'); key('burst'); seg('Effekt beim Treffer', EFFS, 'eff'); }
+    } else if (this.tab === 2) {
+      const m = el('div'); el('div', 'lab', 'Zu starke Waffen', m); const mg = el('div', 'seg', null, m); for (const [v, t] of [[1, 'Ausgeglichen'], [0, 'Ohne Grenzen']]) btn(t, () => { this.on.setFair(v); this.changed(true); this.panel(); }, '', mg).setAttribute('aria-pressed', this.on.fair() === v);
+      if (!s.stick) key('dmg'); ['sd', 'sr', 'ex', 'push'].forEach(key); if (this.q < 1) el('p', 'dim', 'Nach dem Pfeil steht der Schaden, der im Ausgleich gilt.'); el('p', 'dim', 'Druckwelle unter null zieht Schiffe an.'); key('burst'); seg('Effekt beim Treffer', EFFS, 'eff'); }
     else {
       btn('Zufälliges Aussehen', () => change(() => rollLook(s)), 'btn hot'); seg('Form', FORMS, 'form'); color('Farbe', 'c1'); color('Leuchtfarbe', 'c2'); key('size'); key('glow'); seg('Spur', TRAILS, 'trail'); seg('Einschlag', IMPS, 'look'); key('imp'); seg('Klang', SNDS, 'snd'); key('pitch');
     }
