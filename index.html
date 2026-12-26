@@ -138,7 +138,7 @@ p{margin:0}
   <div class="scroll" id="panes">
     <div class="pane" id="p0">
       <div class="hostonly"><div class="modes" id="modes"></div></div>
-      <div class="hostonly"><div class="head"><span class="lab">Höhle</span><button id="reroll">Neu würfeln</button></div><div id="levels"></div></div>
+      <div class="hostonly"><div class="head"><span class="lab">Höhle</span><button id="reroll">Neu würfeln</button></div><div class="seg" id="sizes" style="margin-bottom:10px"></div><div id="levels"></div></div>
       <div class="hostonly" id="own-l"><div class="head"><span class="lab">Eigene Welten</span><button id="own-e">Zum Editor</button></div><div id="own"></div></div>
       <div class="hostonly" id="opts"></div>
     </div>
@@ -170,18 +170,18 @@ p{margin:0}
 <section class="screen scroll" id="help" hidden>
   <div class="top"><button class="back" id="help-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>So fliegst du</h2></div>
   <div class="card"><dl>
-<dt>Links</dt><dd>Dein Daumen lenkt. Es gibt drei Arten: Gas-Ring, Klassisch und Zwei Zonen. Unter „Steuerung“ kannst du sie ausprobieren und einstellen.</dd>
+    <dt>Links</dt><dd>Dein Daumen lenkt. Es gibt vier Arten: Gas-Ring, Klassisch, Zwei Zonen und Gyro (Handy neigen). Unter „Steuerung“ kannst du sie ausprobieren und einstellen.</dd>
     <dt>Rechts</dt><dd>Der große Knopf feuert, die zwei kleinen sind deine Spezialwaffen. Alle Knöpfe lassen sich verschieben.</dd>
     <dt>Fels</dt><dd>Lässt sich wegschießen. Harte Aufpraller kosten Hülle.</dd>
     <dt>Plattform</dt><dd>Sanft landen repariert dein Schiff.</dd>
     <dt>Kisten</dt><dd>Bringen Reparatur, Munition, Schild oder Doppelschaden.</dd>
-    <dt>Editor</dt><dd>Baue eigene Waffen und Welten mit Reglern, Zufall oder dem Finger. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
+    <dt>Editor</dt><dd>Baue eigene Waffen und Welten mit Reglern, Zufall oder dem Finger. Welten gibt es von klein bis gigantisch. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
     <dt>Vollbild</dt><dd>In Safari auf Teilen tippen und „Zum Home-Bildschirm“ wählen. Von dort startet das Spiel ohne Adressleiste. Quer spielt es sich am besten.</dd>
   </dl></div>
 </section>
 
 <button id="pause-b" hidden aria-label="Pause"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg></button>
-<div class="over" id="pause" hidden><div class="card"><h2>Pause</h2><p id="pause-t"></p><button class="btn hot" id="p-go">Weiter</button><div class="two"><button class="btn" id="p-opt">Steuerung</button><button class="btn" id="p-snd">Ton aus</button></div><button class="btn" id="p-end">Spiel verlassen</button></div></div>
+<div class="over" id="pause" hidden><div class="card"><h2>Pause</h2><p id="pause-t"></p><button class="btn hot" id="p-go">Weiter</button><button class="btn" id="p-zero" hidden>Gyro: Haltung als Mitte</button><div class="two"><button class="btn" id="p-opt">Steuerung</button><button class="btn" id="p-snd">Ton aus</button></div><button class="btn" id="p-end">Spiel verlassen</button></div></div>
 <div class="over" id="end" hidden><div class="card"><h2 id="end-h"></h2><p id="end-t"></p><div id="res"></div><button class="btn hot" id="e-again">Revanche</button><button class="btn" id="e-menu">Andere Einstellungen</button></div></div>
 <div class="over" id="wait" hidden><div><div class="spin"></div><p id="wait-t"></p><button class="btn" id="wait-x" style="margin-top:18px">Abbrechen</button></div></div>
 
@@ -190,7 +190,8 @@ p{margin:0}
 #try-box{position:relative;overflow:hidden;border-radius:8px;background:#150c18}
 #try{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #o-form{display:grid;gap:16px;align-content:start;padding-bottom:12px}
-#steer{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#steer .pickbox{padding:8px 4px;text-align:center}
+#steer{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#steer .pickbox{padding:8px 1px;text-align:center;font-size:15px}
+#o-gyro{display:grid;gap:10px}#o-gynote{color:var(--gold);font-size:15px}#o-gynote:empty{display:none}
 #steer-info{color:var(--dim);font-size:15px;margin-top:-6px}
 #sliders{display:grid;gap:6px}
 .sl{display:grid;grid-template-columns:1fr auto;align-items:baseline;font-weight:700}
@@ -214,6 +215,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
   <div class="top"><button class="back" id="einst-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>Steuerung</h2></div>
   <div class="scroll" id="o-form">
     <div id="steer"></div><p id="steer-info"></p>
+    <div id="o-gyro" hidden><p id="o-gynote" role="status"></p><div><div class="lab">Neigen</div><div class="seg" id="o-gy"><button data-v="dreht">Dreht das Schiff</button><button data-v="zeigt">Zeigt die Richtung</button></div></div><div class="seg"><button id="o-zero">Haltung jetzt als Mitte</button><button id="o-flip">Richtung umkehren</button></div></div>
     <div id="sliders"></div>
     <div id="o-follow"><div class="lab">Mitte des Rings</div><div class="seg"><button data-v="1">Wo der Daumen aufsetzt</button><button data-v="0">Bleibt fest</button></div></div>
     <button class="btn hot" id="o-edit">Knöpfe verschieben</button>
@@ -303,17 +305,17 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=8"></script>
-<script src="welt.js?v=8"></script>
-<script src="waffen.js?v=8"></script>
-<script src="world.js?v=8"></script>
-<script src="sim.js?v=8"></script>
-<script src="audio.js?v=8"></script>
-<script src="render.js?v=8"></script>
-<script src="controls.js?v=8"></script>
-<script src="editor.js?v=8"></script>
-<script src="waffeneditor.js?v=8"></script>
-<script src="net.js?v=8"></script>
-<script src="main.js?v=8"></script>
+<script src="data.js?v=9"></script>
+<script src="welt.js?v=9"></script>
+<script src="waffen.js?v=9"></script>
+<script src="world.js?v=9"></script>
+<script src="sim.js?v=9"></script>
+<script src="audio.js?v=9"></script>
+<script src="render.js?v=9"></script>
+<script src="controls.js?v=9"></script>
+<script src="editor.js?v=9"></script>
+<script src="waffeneditor.js?v=9"></script>
+<script src="net.js?v=9"></script>
+<script src="main.js?v=9"></script>
 </body>
 </html>

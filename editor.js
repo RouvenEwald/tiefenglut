@@ -3,7 +3,7 @@
 
 /* Vereinfachtes Bild einer Höhle, auch für die kleinen Vorschauen */
 function drawWorld(w, im, x0 = 0, y0 = 0, x1 = im.width, y1 = im.height) {
-  const D = im.data, iw = im.width, sx = W / iw, sy = H / im.height, lv = w.lv, M = w.mask, F = w.F, c = hex, r1 = c(lv.rock[1]), r2 = c(lv.crust), A = c(lv.bg[0]), B = c(lv.bg[1]), dp = c(lv.deep), lava = lv.liquid === 'lava', mc = MATS.map(m => m && m.col.map(c));
+  const { W, H } = w, D = im.data, iw = im.width, sx = W / iw, sy = H / im.height, lv = w.lv, M = w.mask, F = w.F, c = hex, r1 = c(lv.rock[1]), r2 = c(lv.crust), A = c(lv.bg[0]), B = c(lv.bg[1]), dp = c(lv.deep), lava = lv.liquid === 'lava', mc = MATS.map(m => m && m.col.map(c));
   for (let y = y0; y < y1; y++) { const wy = (y + 0.5) * sy | 0; for (let x = x0; x < x1; x++) {
     const wx = (x + 0.5) * sx | 0, k = wy * W + wx, m = M[k], o = (y * iw + x) * 4; let q, z = 1;
     if (m) {
@@ -23,7 +23,7 @@ class Editor {
   constructor(on) {
     this.on = on; this.$ = id => document.getElementById(id); const $ = this.$;
     this.cv = $('w-cv'); this.c = this.cv.getContext('2d'); this.buf = document.createElement('canvas'); this.buf.width = 800; this.buf.height = 550; this.bc = this.buf.getContext('2d');
-    this.tab = 0; this.tool = 0; this.brush = 40; this.hist = []; this.pts = new Map(); this.z = 1; this.px = W / 2; this.py = H / 2; this.open_ = false;
+    this.tab = 0; this.tool = 0; this.brush = 40; this.hist = []; this.pts = new Map(); this.z = 1; this.px = this.py = 0; this.open_ = false;
     [...$('w-tabs').children].forEach((b, i) => b.onclick = () => { on.click(); this.setTab(i); });
     $('w-back').onclick = () => { this.flush(); this.open_ = false; on.close(this.s); };
     $('w-test').onclick = () => { this.flush(); this.open_ = false; on.test(this.s); };
@@ -32,6 +32,9 @@ class Editor {
     this.bindCanvas(); addEventListener('resize', () => this.open_ && this.kick());
   }
 
+  get W() { return sizeOf(this.s.size).w; }
+  get H() { return sizeOf(this.s.size).h; }
+  get k() { return this.W / 1600; }
   open(spec) { this.s = JSON.parse(JSON.stringify(spec)); this.hist = []; this.open_ = true; this.$('w-name').value = this.s.name; this.fit(); this.setTab(0); this.build(); }
   resume() { this.open_ = true; this.build(); this.panel(); }
 
@@ -40,7 +43,7 @@ class Editor {
   undo() { let j = this.hist.pop(); while (j && j === JSON.stringify(this.s)) j = this.hist.pop(); if (!j) return; const n = this.s.name; this.s = JSON.parse(j); this.s.name = n; this.panel(); this.build(); }
   build() { clearTimeout(this.bt); this.bt = 0; this.world = null; this.world = new World(this.s); this.im = this.bc.createImageData(800, 550); drawWorld(this.world, this.im); this.bc.putImageData(this.im, 0, 0); this.state(); this.kick(); }
   /* Regler: nur so oft neu bauen, wie das Gerät nachkommt */
-  later(ms = 0) { if (this.bt && !ms) return; clearTimeout(this.bt); this.bt = setTimeout(() => this.build(), ms || 16); }
+  later(ms = 0) { if (!ms && this.k > 1.2) ms = 280; /* große Welten erst bauen, wenn der Finger ruht */ if (this.bt && !ms) return; clearTimeout(this.bt); this.bt = setTimeout(() => this.build(), ms || 16); }
   flush() { if (this.bt) this.build(); }
   used() { return this.s.paint.reduce((a, s) => a + s.length, 0); }
   state(t) {
@@ -63,6 +66,7 @@ class Editor {
     const change = f => { this.mark(); f(); this.panel(); this.build(); };
     if (this.tab === 0) {
       const two = el('div', 'two'); btn('Neu würfeln', () => change(() => { s.seed = Math.random() * 4294967295 >>> 0; }), 'btn', two); btn('Alles zufällig', () => this.random(), 'btn hot', two);
+      { const d = el('div'); el('div', 'lab', 'Größe', d); const g = el('div', 'seg', null, d); for (const z of SIZES) btn(z.name, () => { change(() => resizeWorld(s, z.id)); this.fit(); }, '', g).setAttribute('aria-pressed', s.size === z.id); if (this.k > 1.9) el('p', 'dim', 'Braucht ein neueres iPhone und lädt ein paar Sekunden länger.', d).style.marginTop = '6px'; }
       seg('Grundriss', LAYS.map(l => [l.id, l.name]), () => s.lay, v => { s.lay = v; }); LAYS.find(l => l.id === s.lay).s.forEach(key);
       if (s.lay === 'massiv') el('p', 'dim', 'Voller Fels. Grab deine Gänge unter „Malen“ selbst.');
     } else if (this.tab === 1) {
@@ -76,15 +80,15 @@ class Editor {
       el('p', 'dim', 'Schmuck siehst du erst im Testflug.');
     } else {
       const g = el('div', 'tools'); for (const t of TOOLS) { const b = btn('', () => { this.tool = t.id; this.panel(); }, '', g); b.setAttribute('aria-pressed', this.tool === t.id); const w = el('i', 'sw', null, b); w.style.background = t.col; b.append(t.name); }
-      if (this.tool !== 'pad') slider('Pinsel', () => this.brush, v => { this.brush = v; this.kick(); }, 8, 150, 2, '', false); else el('p', 'dim', 'Antippen setzt einen Platz, nochmal antippen entfernt ihn. Ohne eigene Plätze sucht das Spiel selbst welche.');
+      if (this.tool !== 'pad') slider('Pinsel', () => this.brush, v => { this.brush = v; this.kick(); }, 8, Math.round(75 * this.k) * 2, 2, '', false); else el('p', 'dim', 'Antippen setzt einen Platz, nochmal antippen entfernt ihn. Ohne eigene Plätze sucht das Spiel selbst welche.');
       const r = el('div', 'two three'); btn('Ganze Karte', () => { this.fit(); this.kick(); }, 'btn', r); btn('Gemaltes weg', () => change(() => { s.paint = []; s.pads = []; }), 'btn', r);
     }
   }
-  random() { this.mark(); for (let i = 0; i < 6; i++) { rollWorld(this.s); this.build(); let a = 0; const m = this.world.mask; for (let k = 0; k < m.length; k += 37) if (!m[k]) a++; a /= m.length / 37; if (this.world.linked && a > 0.25 && a < 0.8) break; } this.panel(); }
+  random() { this.mark(); for (let i = 0; i < (this.k > 1.2 ? 2 : 6); i++) { rollWorld(this.s); this.build(); let a = 0; const m = this.world.mask; for (let k = 0; k < m.length; k += 37) if (!m[k]) a++; a /= m.length / 37; if (this.world.linked && a > 0.25 && a < 0.8) break; } this.panel(); }
 
   /* ---------- Karte: ein Finger malt, zwei Finger schieben und zoomen ---------- */
-  fit() { this.z = 1; this.px = W / 2; this.py = H / 2; }
-  scale() { return Math.min(this.cv.clientWidth / W, this.cv.clientHeight / H) * this.z; }
+  fit() { this.z = 1; this.px = this.W / 2; this.py = this.H / 2; }
+  scale() { return Math.min(this.cv.clientWidth / this.W, this.cv.clientHeight / this.H) * this.z; }
   at(x, y) { const s = this.scale(); return [(x - this.cv.clientWidth / 2) / s + this.px, (y - this.cv.clientHeight / 2) / s + this.py]; }
   bindCanvas() {
     const cv = this.cv, pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -101,29 +105,29 @@ class Editor {
         this.z = clamp(this.z * b / a, 1, 7); const s = this.scale(); this.px = w[0] - (m1[0] - cv.clientWidth / 2) / s; this.py = w[1] - (m1[1] - cv.clientHeight / 2) / s;
       } else if (this.line) this.extend(...this.at(...p));
       else if (this.tab !== 3 || this.tool === 'pad') { const s = this.scale(); this.px -= (p[0] - old[0]) / s; this.py -= (p[1] - old[1]) / s; if (this.tap && Math.hypot(p[0] - this.tap[0], p[1] - this.tap[1]) > 9) this.tap = null; }
-      this.pts.set(e.pointerId, p); this.px = clamp(this.px, 0, W); this.py = clamp(this.py, 0, H); this.kick();
+      this.pts.set(e.pointerId, p); this.px = clamp(this.px, 0, this.W); this.py = clamp(this.py, 0, this.H); this.kick();
     });
     for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (!this.pts.delete(e.pointerId)) return; if (this.line) this.finish(); else if (n === 'pointerup' && this.tab === 3 && this.tool === 'pad' && this.tap) this.togglePad(...this.at(...this.tap)); this.tap = null; this.kick(); });
   }
   begin(x, y) {
     if (!this.world) return; if (this.used() > MAXPTS - 40) { this.state('Farbspeicher voll. Nimm Striche zurück oder nutze größere Pinsel.'); return; }
-    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) return; if (this.bt) clearTimeout(this.bt); this.bt = 0; this.mark(); this.line = [this.tool, this.brush, Math.round(clamp(x, 0, W)), Math.round(clamp(y, 0, H))]; this.apply(2);
+    if (x < -20 || y < -20 || x > this.W + 20 || y > this.H + 20) return; if (this.bt) clearTimeout(this.bt); this.bt = 0; this.mark(); this.line = [this.tool, this.brush, Math.round(clamp(x, 0, this.W)), Math.round(clamp(y, 0, this.H))]; this.apply(2);
   }
   extend(x, y) {
-    const l = this.line, n = l.length; x = Math.round(clamp(x, 0, W)); y = Math.round(clamp(y, 0, H)); this.cur = [x, y];
+    const l = this.line, n = l.length; x = Math.round(clamp(x, 0, this.W)); y = Math.round(clamp(y, 0, this.H)); this.cur = [x, y];
     if (Math.hypot(x - l[n - 2], y - l[n - 1]) < Math.max(5, this.brush * 0.28) || this.used() + n > MAXPTS) return; l.push(x, y); this.apply(n - 2);
   }
   finish() { this.s.paint.push(this.line); this.line = null; this.cur = null; this.later(700); }
   apply(i) {
     const w = this.world, [x0, y0, x1, y1] = w.stroke(this.line, i), M = w.mask; if (x1 <= x0) return;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = y * W + x; if (M[k] !== 2) M[k] = w.F[k] > 0 ? w.mat[k] || 1 : 0; }
-    const a = Math.max(0, x0 / 2 - 2 | 0), b = Math.max(0, y0 / 2 - 2 | 0), c = Math.min(800, x1 / 2 + 4 | 0), d = Math.min(550, y1 / 2 + 8 | 0); drawWorld(w, this.im, a, b, c, d); this.bc.putImageData(this.im, 0, 0, a, b, c - a, d - b);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = y * this.W + x; if (M[k] !== 2) M[k] = w.F[k] > 0 ? w.mat[k] || 1 : 0; }
+    const u = 800 / this.W, v = 550 / this.H, a = Math.max(0, x0 * u - 2 | 0), b = Math.max(0, y0 * v - 2 | 0), c = Math.min(800, x1 * u + 4 | 0), d = Math.min(550, y1 * v + 8 | 0); drawWorld(w, this.im, a, b, c, d); this.bc.putImageData(this.im, 0, 0, a, b, c - a, d - b);
   }
   togglePad(x, y) {
-    if (x < 0 || y < 0 || x > W || y > H) return; const p = this.s.pads; this.mark();
+    if (x < 0 || y < 0 || x > this.W || y > this.H) return; const p = this.s.pads; this.mark();
     for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i] - x) < 55 && Math.abs(p[i + 1] - y) < 50) { p.splice(i, 2); this.build(); return; }
     if (p.length >= 16) { this.state('Mehr als acht Landeplätze gehen nicht.'); return; }
-    x = Math.round(clamp(x, 80, W - 80)); y = Math.round(clamp(y, 70, H - 40)); let q = y; while (q < y + 130 && q < H - 40 && !this.world.solid(x, q)) q++; if (q < y + 130) y = Math.max(70, q - 4); /* auf den Boden darunter */
+    x = Math.round(clamp(x, 80, this.W - 80)); y = Math.round(clamp(y, 70, this.H - 40)); let q = y; while (q < y + 130 && q < this.H - 40 && !this.world.solid(x, q)) q++; if (q < y + 130) y = Math.max(70, q - 4); /* auf den Boden darunter */
     p.push(x, y); this.build();
   }
 
@@ -132,8 +136,8 @@ class Editor {
     const cv = this.cv, c = this.c, d = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = '#120b14'; c.fillRect(0, 0, w, h); const s = this.scale(); c.translate(w / 2, h / 2); c.scale(s, s); c.translate(-this.px, -this.py);
-    c.imageSmoothingEnabled = this.z < 3; c.drawImage(this.buf, 0, 0, W, H); const own = this.s.pads.length;
-    if (this.world) for (const [i, p] of this.world.pads.entries()) { c.fillStyle = i * 2 < own ? '#7be38c' : '#b7c0cd'; c.fillRect(p.x - p.w, p.y - 3, p.w * 2, 11); }
+    c.imageSmoothingEnabled = this.z < 3; c.drawImage(this.buf, 0, 0, this.W, this.H); const own = this.s.pads.length;
+    if (this.world) for (const [i, p] of this.world.pads.entries()) { c.fillStyle = i * 2 < own ? '#7be38c' : '#b7c0cd'; c.fillRect(p.x - p.w * Math.max(1, this.k * 0.8), p.y - 3, p.w * 2 * Math.max(1, this.k * 0.8), 11 * Math.max(1, this.k * 0.8)); }
     if (this.line || (this.tab === 3 && this.tool !== 'pad')) { const q = this.line ? this.cur || [this.line[2], this.line[3]] : [this.px, this.py]; c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.6 / s; c.setLineDash(this.line ? [] : [6 / s, 6 / s]); c.beginPath(); c.arc(q[0], q[1], this.brush, 0, 7); c.stroke(); c.setLineDash([]); }
   }
 }

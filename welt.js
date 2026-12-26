@@ -33,7 +33,7 @@ const MAXPTS = 2600; /* Zahlen in allen Pinselstrichen zusammen */
 
 const uid = () => 'w' + Math.floor(Math.random() * 1e9).toString(36) + Date.now().toString(36).slice(-4);
 function newWorld(name) {
-  const w = { v: 1, id: uid(), name: name || 'Meine Welt', seed: Math.random() * 4294967295 >>> 0, lay: 'grotte', pal: 'kristall', decor: 'kristall', liq: '', mats: {}, pads: [], paint: [] };
+  const w = { v: 1, id: uid(), name: name || 'Meine Welt', seed: Math.random() * 4294967295 >>> 0, size: 'm', lay: 'grotte', pal: 'kristall', decor: 'kristall', liq: '', mats: {}, pads: [], paint: [] };
   for (const k in WSL) w[k] = WSL[k][5]; return w;
 }
 
@@ -43,6 +43,7 @@ function fixWorld(o) {
   const w = newWorld(), num = (v, a, b, d) => Number.isFinite(v) ? clamp(v, a, b) : d;
   w.id = /^w[a-z0-9]{3,24}$/.test(o.id) ? o.id : uid(); w.name = String(o.name || 'Welt').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 18) || 'Welt';
   w.seed = num(o.seed, 0, 4294967295, 1) >>> 0;
+  if (SIZES.some(s => s.id === o.size)) w.size = o.size; const { w: W, h: H } = sizeOf(w.size);
   if (LAYS.some(l => l.id === o.lay)) w.lay = o.lay; if (LEVELS.some(l => l.id === o.pal)) w.pal = o.pal;
   if (DECORS.some(d => d[0] === o.decor)) w.decor = o.decor; w.liq = ['lava', 'wasser'].includes(o.liq) ? o.liq : '';
   for (const k in WSL) w[k] = num(o[k], WSL[k][1], WSL[k][2], WSL[k][5]);
@@ -51,7 +52,7 @@ function fixWorld(o) {
   let left = MAXPTS + 60;
   if (Array.isArray(o.paint)) for (const s of o.paint.slice(0, 900)) {
     if (!Array.isArray(s) || s.length < 4 || s.length > left) continue; const m = s[0] | 0; if (m < 0 || m > 8 || m === 2) continue;
-    const t = [m, Math.round(num(s[1], 6, 160, 30))]; for (let i = 2; i + 1 < s.length; i += 2) t.push(Math.round(num(s[i], 0, W, 0)), Math.round(num(s[i + 1], 0, H, 0))); left -= t.length; w.paint.push(t);
+    const t = [m, Math.round(num(s[1], 6, 400, 30))]; for (let i = 2; i + 1 < s.length; i += 2) t.push(Math.round(num(s[i], 0, W, 0)), Math.round(num(s[i + 1], 0, H, 0))); left -= t.length; w.paint.push(t);
   }
   return w;
 }
@@ -71,6 +72,13 @@ function makeLevel(w) {
     rock: p.rock.map(q), deep: q(p.deep), crust: q(p.crust), cw: p.cw, bg: p.bg.map(q), decor: w.decor, glow: q(p.glow), crack: p.crack && q(p.crack),
     liquid: w.liq || undefined, level: 1 - w.lvl / 100, own: w, gen: { room: w.room / 100, tun: w.tun / 100, loops: w.loops / 100, isl: w.isl / 100 }
   };
+}
+
+/* Andere Größe: Gemaltes und Landeplätze wandern mit */
+function resizeWorld(w, id) {
+  const a = sizeOf(w.size), b = sizeOf(id), kx = b.w / a.w, ky = b.h / a.h; w.size = b.id;
+  w.pads = w.pads.map((v, i) => Math.round(i % 2 ? clamp(v * ky, 70, b.h - 40) : clamp(v * kx, 80, b.w - 80)));
+  w.paint = w.paint.map(s => s.map((v, i) => i === 0 ? v : i === 1 ? clamp(Math.round(v * kx), 6, 400) : Math.round(i % 2 ? v * ky : v * kx)));
 }
 
 /* Alles auf einmal würfeln. Gemaltes und Landeplätze bleiben */

@@ -20,7 +20,7 @@ Beides ist kostenlos und ohne Verfügbarkeitsgarantie.
 
 | Datei | Inhalt |
 | --- | --- |
-| `data.js` | Schiffe, Waffen, Höhlen, Bot-Stärken. Hier wird das Balancing geändert |
+| `data.js` | Schiffe, Waffen, Höhlen, Bot-Stärken. Hier wird das Balancing geändert, auch die Weltgrößen (`SIZES`) |
 | `world.js` | Höhlen erzeugen, Krater, Wegenetz, Felsbild |
 | `welt.js` | eigene Welten: Materialien, Bauplan, Prüfung, Welten-Code |
 | `editor.js` | Welten-Editor |
@@ -30,7 +30,7 @@ Beides ist kostenlos und ohne Verfügbarkeitsgarantie.
 | `render.js` | Zeichnen, Partikel, Anzeigen |
 | `audio.js` | erzeugte Klänge |
 | `net.js` | Verbindung |
-| `controls.js` | Daumensteuerung (drei Arten), Lage der Knöpfe, Probierfeld |
+| `controls.js` | Steuerung (drei Arten mit dem Daumen, eine mit dem Bewegungssensor), Lage der Knöpfe, Probierfeld |
 | `main.js` | Menüs, Einstellungen, Ablauf |
 
 Ändert sich etwas an Daten oder Regeln, `VERSION` in `data.js` erhöhen. Dann merken zwei Geräte,

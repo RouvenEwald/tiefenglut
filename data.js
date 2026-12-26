@@ -2,7 +2,7 @@
 /* Tiefenglut – Spieldaten: Schiffe, Waffen, Level.
    Hier drehst du am Balancing. Einheiten: Weltpunkte und Sekunden. */
 
-const VERSION = 5;
+const VERSION = 6;
 
 const SHIPS = [
   { id: 'falke', name: 'Falke', trait: 'Ausgewogen, verzeiht Fehler', hp: 100, thrust: 235, turn: 6.4, r: 10, crash: 1, grav: 1 },
@@ -81,6 +81,17 @@ const LEVELS = [
   { id: 'flut', name: 'Geflutete Höhle', info: 'Unten Wasser: bremst und trägt', lay: 'flut', amp: 24, g: 1, soft: 1, bounce: 0.35,
     rock: ['#1a3636', '#3e6d64', '#86ab92'], deep: '#0b1f22', crust: '#c3d58f', cw: 3.5, bg: ['#06171d', '#14586a'], decor: 'tang', glow: '#79f0ff', liquid: 'wasser', level: 0.58 }
 ];
+
+/* Weltgrößen. ts = Bildpunkte je Weltpunkt: Safari erlaubt höchstens rund 16 Millionen Punkte je Bild,
+   deshalb sind die größten Welten etwas gröber gezeichnet. Maße müssen durch 20 teilbar sein. */
+const SIZES = [
+  { id: 's', name: 'Klein', w: 1120, h: 780, ts: 2, pads: 3, crates: 3 },
+  { id: 'm', name: 'Mittel', w: 1600, h: 1100, ts: 2, pads: 4, crates: 4 },
+  { id: 'l', name: 'Groß', w: 2240, h: 1540, ts: 2, pads: 5, crates: 6 },
+  { id: 'xl', name: 'Riesig', w: 3200, h: 2200, ts: 1.5, pads: 7, crates: 9 },
+  { id: 'xxl', name: 'Gigantisch', w: 4000, h: 2760, ts: 1.2, pads: 9, crates: 12 }
+];
+const sizeOf = id => SIZES.find(s => s.id === id) || SIZES[1];
 
 const DIFFS = [
   { id: 0, name: 'Leicht', err: 0.24, aim: 0.55, rest: 1.5, fire: 0.5, hp: 0.65, spec: 0.12, wave: 0.38 },

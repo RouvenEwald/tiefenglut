@@ -1,36 +1,65 @@
 'use strict';
 /* Steuerung mit dem linken Daumen, Lage aller Knöpfe, Einstellungen dazu.
-   Drei Arten: klassisch (links/rechts dreht, hoch = Schub), ring (Richtung zeigen,
+   Vier Arten: gyro (Neigen lenkt, Daumen gibt Schub), klassisch (links/rechts dreht, hoch = Schub), ring (Richtung zeigen,
    außen = Schub), zonen (unten aufsetzen = zielen, oben aufsetzen = zielen mit Schub). */
 
 const STEER = [
   { id: 'ring', name: 'Gas-Ring', info: 'Daumen zeigt die Richtung, ganz außen gibt es Schub' },
   { id: 'klassisch', name: 'Klassisch', info: 'Links und rechts dreht, hochschieben gibt Schub' },
-  { id: 'zonen', name: 'Zwei Zonen', info: 'Unten aufsetzen: nur zielen. Oben aufsetzen: Schub' }
+  { id: 'zonen', name: 'Zwei Zonen', info: 'Unten aufsetzen: nur zielen. Oben aufsetzen: Schub' },
+  { id: 'gyro', name: 'Gyro', info: 'Handy neigen lenkt, der linke Daumen gibt Schub' }
 ];
-const OPT0 = { mode: 'ring', size: 62, follow: true, dead: 12, alpha: 90, ring: 75, up: 35, zone: 30, turn: 100, curve: 1.6 };
+const OPT0 = { mode: 'ring', size: 62, follow: true, dead: 12, alpha: 90, ring: 75, up: 35, zone: 30, turn: 100, curve: 1.6, tilt: 22, gy: 'dreht', flip: false };
 /* Regler: Schlüssel, Text, min, max, Schritt, Einheit, für welche Arten */
 const SLIDERS = [
   ['size', 'Ringgröße', 40, 110, 1, ' px'],
   ['ring', 'Schub ab', 40, 95, 1, ' % Ausschlag', 'ring'],
   ['up', 'Schub ab', 15, 80, 1, ' % nach oben', 'klassisch'],
   ['zone', 'Höhe der Schubgrenze', -40, 160, 5, ' %', 'zonen'],
+  ['tilt', 'Voller Ausschlag bei', 8, 40, 1, '° Neigung', 'gyro'],
   ['turn', 'Drehtempo', 40, 130, 5, ' %'],
-  ['curve', 'Feingefühl beim Drehen', 1, 3, 0.1, '', 'klassisch'],
+  ['curve', 'Feingefühl beim Drehen', 1, 3, 0.1, '', 'klassisch gyro'],
   ['dead', 'Ruhebereich in der Mitte', 4, 35, 1, ' %'],
   ['alpha', 'Deckkraft der Knöpfe', 25, 100, 5, ' %']
 ];
 function fixOpt(o) {
   const r = { ...OPT0 }; if (!o || typeof o !== 'object') return r;
   if (STEER.some(s => s.id === o.mode)) r.mode = o.mode;
-  if (typeof o.follow === 'boolean') r.follow = o.follow;
+  if (typeof o.follow === 'boolean') r.follow = o.follow; if (typeof o.flip === 'boolean') r.flip = o.flip; if (o.gy === 'zeigt') r.gy = 'zeigt';
   for (const [k, , a, b] of SLIDERS) if (Number.isFinite(o[k])) r[k] = clamp(o[k], a, b);
   return r;
 }
 
+/* Lagesensor. Aus der Haltung zählt nur, wie weit das Handy gegenüber der Ausgangslage
+   geneigt ist: roll = nach links/rechts, pitch = vom Körper weg/zum Körper hin (in Grad). */
+const Gyro = {
+  state: 'aus', last: -9e9, roll: 0, pitch: 0, r0: null, p0: 0,
+  get live() { return performance.now() - this.last < 1000; },
+  /* muss aus einer Berührung heraus aufgerufen werden: iOS fragt dann um Erlaubnis */
+  async start() {
+    if (this.state === 'an' || this.state === 'fragt') return;
+    const D = window.DeviceOrientationEvent; if (!D) { this.state = 'fehlt'; return; } this.state = 'fragt';
+    try { if (D.requestPermission && await D.requestPermission() !== 'granted') { this.state = 'verboten'; return; } } catch (e) { this.state = 'verboten'; return; }
+    if (!this.on) { this.on = e => this.read(e); addEventListener('deviceorientation', this.on); } this.state = 'an'; this.zero();
+  },
+  read(e) {
+    if (e.beta == null || e.gamma == null) return; const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+    /* Richtung nach unten, erst im Gerät, dann passend zur Drehung des Bildschirms */
+    const dx = Math.cos(b) * Math.sin(g), dy = -Math.sin(b), dz = Math.cos(b) * Math.cos(g), q = (typeof window.orientation === 'number' ? window.orientation : (screen.orientation && screen.orientation.angle) || 0) * Math.PI / 180, c = Math.cos(q), s = Math.sin(q);
+    const sx = dx * c - dy * s, sy = -(dx * s + dy * c), R = Math.asin(clamp(sx, -1, 1)) * 57.296, P = Math.atan2(sy, dz) * 57.296;
+    if (this.q !== q) { this.q = q; this.r0 = null; } /* Bildschirm gedreht: neue Ausgangslage */
+    if (this.r0 == null || !this.live) { this.r0 = clamp(R, -25, 25); this.p0 = P; this.roll = this.pitch = 0; }
+    let p = P - this.p0; if (p > 180) p -= 360; if (p < -180) p += 360;
+    this.roll += (R - this.r0 - this.roll) * 0.45; this.pitch += (p - this.pitch) * 0.45; this.last = performance.now();
+  },
+  zero() { this.r0 = null; }, /* aktuelle Haltung wird die Mitte */
+  hint() { return this.live ? '' : this.state === 'verboten' ? 'Safari darf den Bewegungssensor nicht lesen. Schließ den Tab, öffne das Spiel neu und tippe auf „Erlauben“. Bis dahin gilt der Gas-Ring.' : this.state === 'an' || this.state === 'fehlt' ? 'Hier kommt kein Bewegungssensor an. Gyro geht auf iPhone und iPad in Safari, nicht in der Claude-App. Bis dahin gilt der Gas-Ring.' : ''; }
+};
+
 /* Der Daumen selbst. Wird im Spiel und im Probierfeld benutzt. */
 class Stick {
   constructor(opt) { this.opt = opt; this.id = null; this.ox = this.oy = this.x = this.y = 0; this.th = false; this.R = 60; this.div = 0; this.home = { x: 0, y: 0 }; }
+  get mode() { return this.opt.mode === 'gyro' && !Gyro.live ? 'ring' : this.opt.mode; } /* ohne Sensor weiter spielbar */
   get m() { return this.id == null ? 0 : Math.hypot(this.x - this.ox, this.y - this.oy) / this.R; }
   get a() { return Math.atan2(this.y - this.oy, this.x - this.ox); }
   set(home, R) { this.home = home; this.R = R; this.div = home.y - R * this.opt.zone / 100; }
@@ -38,13 +67,14 @@ class Stick {
     if (this.id != null) return; this.id = id; this.x = x; this.y = y;
     const fix = !this.opt.follow && this.opt.mode !== 'zonen';
     this.ox = fix ? this.home.x : x; this.oy = fix ? this.home.y : y;
-    this.th = this.opt.mode === 'zonen' && y < this.div; this.update();
+    this.th = this.opt.mode === 'zonen' && y < this.div; this.update(); /* bei Gyro gibt schon das Auflegen Schub */
   }
   move(x, y) { this.x = x; this.y = y; this.update(); }
   up() { this.id = null; this.th = false; }
   update() {
-    const o = this.opt, R = this.R;
-    if (o.mode === 'klassisch') {
+    const o = this.opt, R = this.R, mode = this.mode;
+    if (mode === 'gyro') { this.th = true; return; }
+    if (mode === 'klassisch') {
       const lim = o.up / 100;
       if (o.follow) { /* Mitte wandert mit, damit Schub und Gegendrehen immer nah sind */
         this.ox = clamp(this.ox, this.x - R * 1.1, this.x + R * 1.1);
@@ -56,15 +86,22 @@ class Stick {
       const dx = this.x - this.ox, dy = this.y - this.oy, d = Math.hypot(dx, dy), l = R * 1.12;
       if (d > l) { this.ox += dx * (d - l) / d; this.oy += dy * (d - l) / d; }
     }
-    if (o.mode === 'ring') { const l = o.ring / 100; this.th = this.m > (this.th ? l - 0.1 : l); }
+    if (mode === 'ring') { const l = o.ring / 100; this.th = this.m > (this.th ? l - 0.1 : l); }
   }
   /* Drehung -1..1 in der klassischen Art; beim Hochschieben wird leichtes Abdriften ignoriert */
   get turn() {
     const nx = (this.x - this.ox) / this.R, up = Math.max(0, (this.oy - this.y) / this.R), dz = this.opt.dead / 100 + up * 0.24, v = Math.abs(nx);
     return v <= dz ? 0 : Math.sign(nx) * Math.pow(Math.min(1, (v - dz) / (1 - this.opt.dead / 100)), this.opt.curve);
   }
+  /* Neigung als Ausschlag -1..1 */
+  get lean() {
+    const o = this.opt, f = o.flip ? -1 : 1, x = clamp(Gyro.roll * f / o.tilt, -1, 1), y = clamp(Gyro.pitch * f / o.tilt, -1, 1), d = o.dead / 100, v = Math.abs(x);
+    return { x, y, m: Math.hypot(x, y), a: Math.atan2(y, x), turn: v <= d ? 0 : Math.sign(x) * Math.pow((v - d) / (1 - d), o.curve) };
+  }
   read() {
-    const i = { aim: null, turn: 0, th: false, f: 0, rate: Math.min(1, this.opt.turn / 100) }; if (this.id == null) return i;
+    const i = { aim: null, turn: 0, th: false, f: 0, rate: Math.min(1, this.opt.turn / 100) };
+    if (this.mode === 'gyro') { const g = this.lean; i.th = this.id != null; if (this.opt.gy === 'zeigt') { if (g.m > this.opt.dead / 100) i.aim = g.a; } else i.turn = g.turn * this.opt.turn / 100; return i; }
+    if (this.id == null) return i;
     i.th = this.th;
     if (this.opt.mode === 'klassisch') i.turn = this.turn * this.opt.turn / 100;
     else if (this.m > this.opt.dead / 100) i.aim = this.a;
@@ -74,27 +111,34 @@ class Stick {
 
 /* Zeichnet den Daumenbereich passend zur Art */
 function drawStick(c, st, al, hint, left, right) {
-  const o = st.opt, on = st.id != null, R = st.R, x = on ? st.ox : st.home.x, y = on ? st.oy : st.home.y, th = on && st.th;
+  const o = st.opt, mode = st.mode, on = st.id != null, R = st.R, x = on ? st.ox : st.home.x, y = on ? st.oy : st.home.y, th = on && st.th;
   const txt = (s, X, Y, col) => { c.font = '700 12px Saira, sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(12,5,12,.7)'; c.fillText(s, X + 1, Y + 1); c.fillStyle = col; c.fillText(s, X, Y); };
   c.save();
-  if (o.mode === 'zonen') {
+  if (mode === 'gyro') { /* Schubknopf mit Anzeige der Neigung */
+    const g = st.lean, X = st.home.x, Y = st.home.y; c.globalAlpha = al * (on ? 1 : 0.65); c.fillStyle = on ? 'rgba(255,95,69,.55)' : 'rgba(20,10,20,.45)'; c.beginPath(); c.arc(X, Y, R, 0, 7); c.fill(); c.lineWidth = 2; c.strokeStyle = '#ff5f45'; c.stroke();
+    c.fillStyle = on ? '#fff1c4' : '#ff9a80'; const f = R / 62; c.beginPath(); c.moveTo(X, Y - 24 * f); c.bezierCurveTo(X + 20 * f, Y - 4 * f, X + 16 * f, Y + 18 * f, X, Y + 20 * f); c.bezierCurveTo(X - 16 * f, Y + 18 * f, X - 20 * f, Y - 4 * f, X, Y - 24 * f); c.fill();
+    if (o.gy === 'zeigt') { c.strokeStyle = 'rgba(246,235,220,.45)'; c.lineWidth = 3; c.beginPath(); c.arc(X, Y, R + 9, 0, 7); c.stroke(); if (g.m > o.dead / 100) { c.strokeStyle = '#ffd166'; c.lineWidth = 6; c.beginPath(); c.arc(X, Y, R + 9, g.a - 0.28, g.a + 0.28); c.stroke(); } }
+    else { c.strokeStyle = 'rgba(246,235,220,.45)'; c.lineWidth = 3; c.beginPath(); c.arc(X, Y, R + 9, -Math.PI * 0.85, -Math.PI * 0.15); c.stroke(); const w = -Math.PI / 2 + g.x * Math.PI * 0.35; c.fillStyle = g.turn ? '#ffd166' : 'rgba(246,235,220,.9)'; c.beginPath(); c.arc(X + Math.cos(w) * (R + 9), Y + Math.sin(w) * (R + 9), 6, 0, 7); c.fill(); }
+    if (hint) txt('Schub', X, Y + R - 9, '#f6ebdc'); c.restore(); return;
+  }
+  if (mode === 'zonen') {
     c.globalAlpha = al * (on ? 0.35 : 0.7); c.strokeStyle = '#ff5f45'; c.lineWidth = 2; c.setLineDash([6, 7]); c.beginPath(); c.moveTo(left, st.div); c.lineTo(right, st.div); c.stroke(); c.setLineDash([]);
     if (hint) { txt('Schub', st.home.x, st.div - 9, '#ff9a80'); txt('nur zielen', st.home.x, st.div + 19, '#f6ebdc'); }
     if (!on) { c.restore(); return; }
   }
   c.globalAlpha = al * (on ? 1 : 0.6); c.fillStyle = 'rgba(20,10,20,.4)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill();
-  if (o.mode === 'klassisch') {
+  if (mode === 'klassisch') {
     const l = o.up / 100, q = Math.asin(clamp(l, 0, 1)); c.fillStyle = th ? 'rgba(255,95,69,.6)' : 'rgba(255,95,69,.24)'; c.beginPath(); c.arc(x, y, R, -Math.PI + q, -q); c.closePath(); c.fill();
     c.fillStyle = 'rgba(246,235,220,.75)'; const s = R * 0.13, t = on ? st.turn : 0;
     for (const d of [-1, 1]) { c.globalAlpha = al * (t * d > 0 ? 1 : on ? 0.45 : 0.4); c.beginPath(); c.moveTo(x + d * (R - 5), y + s); c.lineTo(x + d * (R - 5 - s * 1.5), y); c.lineTo(x + d * (R - 5 - s * 1.5), y + s * 2); c.fill(); }
     c.globalAlpha = al * (on ? 1 : 0.6);
-  } else if (o.mode === 'ring') {
+  } else if (mode === 'ring') {
     const l = R * o.ring / 100; c.fillStyle = th ? 'rgba(255,95,69,.5)' : 'rgba(255,95,69,.2)'; c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.moveTo(x + l, y); c.arc(x, y, l, 0, Math.PI * 2, true); c.fill();
   } else if (th) { c.fillStyle = 'rgba(255,95,69,.3)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); }
   c.lineWidth = 2; c.strokeStyle = th ? '#ff5f45' : 'rgba(246,235,220,.65)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
   let kx = x, ky = y; if (on) { const m = Math.min(1, st.m); kx += Math.cos(st.a) * m * R; ky += Math.sin(st.a) * m * R; }
   c.fillStyle = th ? '#ff5f45' : 'rgba(246,235,220,.9)'; c.beginPath(); c.arc(kx, ky, Math.min(24, R * 0.32), 0, 7); c.fill();
-  if (hint && !on) { if (o.mode === 'ring') txt('Rand: Schub', x, y - R - 8, '#ff9a80'); else { txt('hoch: Schub', x, y - R - 8, '#ff9a80'); } }
+  if (hint && !on) { if (mode === 'ring') txt('Rand: Schub', x, y - R - 8, '#ff9a80'); else { txt('hoch: Schub', x, y - R - 8, '#ff9a80'); } }
   c.restore();
 }
 
@@ -119,7 +163,7 @@ class Controls {
   /* Vorgabe: Mitte und Maße */
   base() {
     const v = this.view, k = v.big ? 1.3 : 1, l = Math.max(16, v.sa.l), r = v.w - Math.max(16, v.sa.r), b = v.h - Math.max(v.port ? 26 : 14, v.sa.b), t = Math.max(12, v.sa.t + 6);
-    const R = this.opt.size * k, mw = v.big ? 160 : 112, mh = mw * H / W, iw = v.big ? 190 : 138, L = Math.max(14, v.sa.l + 6), E = v.w - Math.max(14, v.sa.r + 6), d = n => ({ w: n * k * 2, h: n * k * 2 });
+    const R = this.opt.size * k, mw = v.big ? 160 : 112, mh = mw * 1100 / 1600, iw = v.big ? 190 : 138, L = Math.max(14, v.sa.l + 6), E = v.w - Math.max(14, v.sa.r + 6), d = n => ({ w: n * k * 2, h: n * k * 2 });
     return {
       stick: { x: l + Math.max(66 * k, R + 4), y: b - Math.max(72 * k, R + 8), w: R * 2, h: R * 2 },
       fire: { x: r - 52 * k, y: b - 56 * k, ...d(45) }, s1: { x: r - 140 * k, y: b - 34 * k, ...d(32) }, s2: { x: r - 112 * k, y: b - 116 * k, ...d(32) },

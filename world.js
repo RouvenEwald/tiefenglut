@@ -2,8 +2,7 @@
 /* Höhle: Erzeugung aus einer Startzahl, Kollisionsmaske, Krater, Bild.
    Nur + - * / und Wurzel, damit beide Geräte exakt dieselbe Höhle bauen. */
 
-const W = 1600, H = 1100, TS = 2, BORDER = 12, NAV = 20;
-const NW = W / NAV, NH = H / NAV;
+const BORDER = 12, NAV = 20;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -42,14 +41,14 @@ const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
 class World {
   /* level: Kennung aus data.js oder Bauplan einer eigenen Welt */
-  constructor(level, seed) {
-    const own = typeof level === 'object';
+  constructor(level, seed, size) {
+    const own = typeof level === 'object', z = this.size = sizeOf(own ? level.size : size), W = this.W = z.w, H = this.H = z.h, NW = this.NW = W / NAV, NH = this.NH = H / NAV; this.TS = z.ts;
     this.lv = own ? makeLevel(level) : byId(LEVELS, level);
     this.seed = (own ? level.seed : seed) >>> 0;
     this.mask = new Uint8Array(W * H);
     this.pads = []; this.beams = []; this.rooms = [];
     this.liquidY = this.lv.liquid ? Math.floor(H * this.lv.level) : H + 999;
-    this.navDirty = true; this.navT = -9;
+    this.navDirty = this.navFull = true; this.navT = -9; this.box = [1e9, 1e9, 0, 0];
     this.nav = new Uint8Array(NW * NH);
     this.queue = []; this.tnt = []; this.mat = null;
     if (own) { this.build(); this.linked = this.connected(); return; } /* eigene Welten bleiben, wie sie gebaut sind */
@@ -58,7 +57,8 @@ class World {
   }
 
   connected() {
-    this.navDirty = true; this.navT = -9; this.updateNav(0); this.navDirty = true; this.navT = -9;
+    const { NW, NH } = this;
+    this.navDirty = this.navFull = true; this.navT = -9; this.updateNav(0); this.navT = -9;
     const f = new Uint16Array(NW * NH), p = this.pads[0]; this.flow(p.x, p.y - 20, f);
     let all = 0, got = 0;
     for (let i = 0; i < f.length; i++) { all += this.nav[i]; if (f[i] < 65535) got++; }
@@ -66,6 +66,7 @@ class World {
   }
 
   build() {
+    const { W, H } = this;
     this.pads = []; this.beams = []; this.rooms = [];
     const r = this.r = rng(this.seed ^ 0x51f15e), lv = this.lv;
     const span = (a, b) => a + (b - a) * r();
@@ -104,35 +105,38 @@ class World {
       }
       return g;
     };
-    if (lv.lay === 'grotte') grid(5, 3, 40, H - 40, [95, 160], [75, 125], 42, 0.4);
-    else if (lv.lay === 'schacht') grid(6, 3, 30, H - 30, [58, 88], [115, 165], 38, 0.45);
+    /* Größere Welten bekommen mehr Räume, nicht größere */
+    const K = W / 1600, N = v => Math.max(2, Math.round(v * K));
+    if (lv.lay === 'grotte') grid(N(5), N(3), 40, H - 40, [95, 160], [75, 125], 42, 0.4);
+    else if (lv.lay === 'schacht') grid(N(6), N(3), 30, H - 30, [58, 88], [115, 165], 38, 0.45);
     else if (lv.lay === 'mine') {
-      grid(5, 4, 30, H - 40, [62, 105], [46, 66], 37, 0.45, true);
+      grid(N(5), N(4), 30, H - 40, [62, 105], [46, 66], 37, 0.45, true);
     } else if (lv.lay === 'schlund') {
-      const g = grid(5, 2, 30, H * 0.66, [95, 165], [80, 120], 44, 0.5);
+      const co = N(5), ro = N(2), g = grid(co, ro, 30, H * 0.66, [95, 165], [80, 120], 44, 0.5), ni = N(4);
       const by = H * 0.83;
-      open.push({ x: W / 2, y: by, rx: W * 0.47, ry: 120 });
-      for (let i = 5; i < 10; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x + span(-40, 40), y2: by, w: span(40, 60) * gen.tun });
-      for (let i = 0; i < 4; i++) isl.push({ x: W * (0.14 + 0.24 * i) + span(-40, 40), y: by + span(-25, 25), rx: span(50, 95), ry: span(20, 34) });
+      open.push({ x: W / 2, y: by, rx: W * 0.47, ry: 120 * K });
+      for (let i = co * (ro - 1); i < co * ro; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x + span(-40, 40), y2: by, w: span(40, 60) * gen.tun });
+      for (let i = 0; i < ni; i++) isl.push({ x: W * (0.14 + 0.72 / (ni - 1) * i) + span(-40, 40), y: by + span(-25, 25), rx: span(50, 95), ry: span(20, 34) });
     } else if (lv.lay === 'halle') {
       open.push({ x: W / 2, y: H * 0.52, rx: W * 0.46, ry: H * 0.42 });
       open.push({ x: W * 0.25, y: H * 0.42, rx: W * 0.21, ry: H * 0.34 });
       open.push({ x: W * 0.75, y: H * 0.45, rx: W * 0.21, ry: H * 0.34 });
-      for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) {
-        const x = W * (0.17 + 0.22 * i + (j % 2) * 0.06) + span(-45, 45), y = H * (0.3 + 0.2 * j) + span(-35, 35);
+      const ci = N(4), ri = N(3), nr = N(5);
+      for (let j = 0; j < ri; j++) for (let i = 0; i < ci; i++) {
+        const x = W * (0.17 + 0.66 / (ci - 1) * i + (j % 2) * 0.18 / (ci - 1)) + span(-45, 45), y = H * (0.3 + 0.4 / (ri - 1) * j) + span(-35, 35);
         isl.push({ x, y, rx: span(60, 120), ry: span(26, 52) });
       }
-      for (let i = 0; i < 5; i++) this.rooms.push({ x: W * (0.16 + 0.17 * i), y: H * (i % 2 ? 0.2 : 0.72), rx: 90, ry: 70 });
+      for (let i = 0; i < nr; i++) this.rooms.push({ x: W * (0.16 + 0.68 / (nr - 1) * i), y: H * (i % 2 ? 0.2 : 0.72), rx: 90, ry: 70 });
     } else if (lv.lay === 'leer') {
       open.push({ x: W / 2, y: H / 2, rx: W / 2 - 34, ry: H / 2 - 34, box: true });
-      for (let i = 0; i < 4; i++) this.rooms.push({ x: W * (0.14 + 0.24 * i), y: H * 0.6, rx: 60, ry: 60 });
+      const nr = N(4); for (let i = 0; i < nr; i++) this.rooms.push({ x: W * (0.14 + 0.72 / (nr - 1) * i), y: H * 0.6, rx: 60, ry: 60 });
     } else if (lv.lay === 'massiv') {
       /* voller Fels: hier wird von Hand gegraben */
     } else {
-      const g = grid(5, 2, 24, H * 0.55, [95, 150], [72, 108], 42, 0.45);
+      const co = N(5), ro = N(2), g = grid(co, ro, 24, H * 0.55, [95, 150], [72, 108], 42, 0.45), ni = N(6);
       open.push({ x: W / 2, y: H * 0.74, rx: W * 0.47, ry: H * 0.2 });
-      for (let i = 5; i < 10; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x, y2: H * 0.72, w: span(38, 56) * gen.tun });
-      for (let i = 0; i < 6; i++) isl.push({ x: W * (0.12 + 0.152 * i) + span(-30, 30), y: H * span(0.68, 0.82), rx: span(45, 90), ry: span(24, 50) });
+      for (let i = co * (ro - 1); i < co * ro; i++) open.push({ seg: 1, x: g[i].x, y: g[i].y, x2: g[i].x, y2: H * 0.72, w: span(38, 56) * gen.tun });
+      for (let i = 0; i < ni; i++) isl.push({ x: W * (0.12 + 0.76 / (ni - 1) * i) + span(-30, 30), y: H * span(0.68, 0.82), rx: span(45, 90), ry: span(24, 50) });
     }
 
     if (gen.isl !== 1) { for (const o of isl) { o.rx *= gen.isl; o.ry *= gen.isl; } if (gen.isl < 0.1) isl.length = 0; }
@@ -147,21 +151,23 @@ class World {
       const ax = (x - o.x) / o.rx, ay = (y - o.y) / o.ry;
       return (Math.sqrt(ax * ax + ay * ay) - 1) * Math.min(o.rx, o.ry);
     };
-    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
-      const x = i * G, y = j * G; let d = 999;
-      for (const o of open) {
-        let v;
-        if (o.seg) {
-          const ex = o.x2 - o.x, ey = o.y2 - o.y, l = ex * ex + ey * ey || 1;
+    /* jede Form nur in ihrer Umgebung eintragen; weiter weg ist der Fels ohnehin massiv */
+    field.fill(999); const FAR = 100;
+    const area = (x0, y0, x1, y1, f) => {
+      const a = Math.max(0, Math.floor(x0 / G)), b = Math.max(0, Math.floor(y0 / G)), c = Math.min(gw - 1, Math.ceil(x1 / G)), d = Math.min(gh - 1, Math.ceil(y1 / G));
+      for (let j = b; j <= d; j++) for (let i = a; i <= c; i++) f(i * G, j * G, j * gw + i);
+    };
+    const around = (o, f) => { const m = Math.min(o.rx, o.ry), a = o.rx + FAR * (o.box ? 1 : o.rx / m), b = o.ry + FAR * (o.box ? 1 : o.ry / m); area(o.x - a, o.y - b, o.x + a, o.y + b, f); };
+    for (const o of open) {
+      if (o.seg) {
+        const ex = o.x2 - o.x, ey = o.y2 - o.y, l = ex * ex + ey * ey || 1, m = o.w + FAR;
+        area(Math.min(o.x, o.x2) - m, Math.min(o.y, o.y2) - m, Math.max(o.x, o.x2) + m, Math.max(o.y, o.y2) + m, (x, y, k) => {
           let t = ((x - o.x) * ex + (y - o.y) * ey) / l; t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const qx = x - o.x - ex * t, qy = y - o.y - ey * t;
-          v = Math.sqrt(qx * qx + qy * qy) - o.w;
-        } else v = ell(o, x, y);
-        if (v < d) d = v;
-      }
-      for (const o of isl) { const v = -ell(o, x, y); if (v > d) d = v; }
-      field[j * gw + i] = d;
+          const qx = x - o.x - ex * t, qy = y - o.y - ey * t, v = Math.sqrt(qx * qx + qy * qy) - o.w; if (v < field[k]) field[k] = v;
+        });
+      } else around(o, (x, y, k) => { const v = ell(o, x, y); if (v < field[k]) field[k] = v; });
     }
+    for (const o of isl) around(o, (x, y, k) => { const v = -ell(o, x, y); if (v > field[k]) field[k] = v; });
 
     /* feines Feld mit Rauschen: F > 0 ist Fels */
     const n1 = noiseTile(r, 512, 6, 3), n2 = noiseTile(r, 256, 16, 2);
@@ -189,12 +195,12 @@ class World {
         if (e < F[k]) F[k] = e;
       }
     };
-    let cand = this.rooms.filter(o => o.y < this.liquidY - 60), want = 4;
+    let cand = this.rooms.filter(o => o.y < this.liquidY - 60), want = this.size.pads;
     if (lv.own) { /* gesetzte Plätze zuerst; mindestens zwei gibt es immer */
       const P = lv.own.pads; for (let i = 0; i < P.length; i += 2) { pad(P[i], P[i + 1]); used.push({ x: P[i], y: P[i + 1] }); }
       const at = (x, y) => F[Math.round(y) * W + Math.round(x)]; cand = cand.filter(o => at(o.x, o.y) < -8);
-      want = P.length > 2 ? 0 : P.length ? 1 : 4;
-      if (cand.length < want) for (let j = 1; j < 9; j++) for (let i = 1; i < 12; i++) { const x = i * W / 12, y = j * H / 9; if (y < this.liquidY - 60 && at(x, y) < -24) cand.push({ x, y, rx: 40, ry: 40 }); }
+      want = P.length > 2 ? 0 : P.length ? 1 : this.size.pads;
+      if (cand.length < want) for (let j = 1; j < N(9); j++) for (let i = 1; i < N(12); i++) { const x = i * W / N(12), y = j * H / N(9); if (y < this.liquidY - 60 && at(x, y) < -24) cand.push({ x, y, rx: 40, ry: 40 }); }
     }
     for (let n = 0; n < want && cand.length; n++) {
       let best = 0, bd = -1;
@@ -239,6 +245,7 @@ class World {
 
   /* Eigene Welt: Materialadern und Pinselstriche in Feld und Material eintragen */
   shape(o) {
+    const { W, H } = this;
     const F = this.F, mat = this.mat = new Uint8Array(W * H), ids = Object.keys(o.mats).map(Number).sort((a, b) => a - b);
     if (ids.length) {
       const n = noiseTile(rng(this.seed ^ 0x7a11), 512, 15 - o.vein, 2), hist = new Uint32Array(1024); for (const v of n) hist[v * 1023 | 0]++;
@@ -253,6 +260,7 @@ class World {
 
   /* Pinselstrich ab Stelle i: 0 gräbt, 1 ist Fels, sonst Material. Gibt den betroffenen Bereich zurück */
   stroke(s, i) {
+    const { W, H } = this;
     const F = this.F, mat = this.mat, n2 = this.n2, m = s[0], r = s[1], M = r + 18; let bx = W, by = H, cx = 0, cy = 0;
     for (; i + 1 < s.length; i += 2) {
       const ax = s[i], ay = s[i + 1], j = i + 3 < s.length ? i + 2 : i; if (j === i && i > 2) break;
@@ -268,7 +276,10 @@ class World {
     return [bx, by, cx, cy];
   }
 
+  touch(x, y, r) { const b = this.box; this.navDirty = true; b[0] = Math.min(b[0], x - r); b[1] = Math.min(b[1], y - r); b[2] = Math.max(b[2], x + r); b[3] = Math.max(b[3], y + r); }
+
   solid(x, y) {
+    const { W, H } = this;
     x |= 0; y |= 0;
     return x < 0 || y < 0 || x >= W || y >= H ? 2 : this.mask[y * W + x];
   }
@@ -281,6 +292,7 @@ class World {
   }
 
   carve(x, y, r) {
+    const { W, H } = this;
     if (this.mat) return this.carveMat(x, y, r);
     const m = this.mask, r2 = r * r; let n = 0;
     const x0 = Math.max(0, Math.ceil(x - r)), x1 = Math.min(W - 1, Math.floor(x + r));
@@ -289,12 +301,13 @@ class World {
       const k = q * W + p;
       if (m[k] === 1 && (p - x) * (p - x) + (q - y) * (q - y) <= r2) { m[k] = 0; n++; }
     }
-    if (n) { this.navDirty = true; this.queue.push([0, x, y, r]); }
+    if (n) { this.touch(x, y, r); this.queue.push([0, x, y, r]); }
     return n;
   }
 
   /* Krater in gemischtem Material: jede Zelle nach ihrer Festigkeit, Sprengstoff wird gemeldet */
   carveMat(x, y, r) {
+    const { W, H } = this;
     const m = this.mask, R = r * 1.45, runs = []; let n = 0, mixed = false, tn = 0, tx = 0, ty = 0;
     const x0 = Math.max(0, Math.ceil(x - R)), x1 = Math.min(W - 1, Math.floor(x + R)), y0 = Math.max(0, Math.ceil(y - R)), y1 = Math.min(H - 1, Math.floor(y + R));
     for (let q = y0; q <= y1; q++) {
@@ -306,25 +319,29 @@ class World {
         else if (a >= 0) { runs.push(a, q, p - a); a = -1; }
       }
     }
-    if (n) { this.navDirty = true; this.queue.push(mixed ? [2, x, y, r, runs] : [0, x, y, r]); }
+    if (n) { this.touch(x, y, R); this.queue.push(mixed ? [2, x, y, r, runs] : [0, x, y, r]); }
     if (tn > 6 && this.tnt.length < 24) this.tnt.push([Math.round(tx / tn), Math.round(ty / tn)]);
     return n;
   }
 
   fill(x, y, r) {
+    const { W, H } = this;
     const m = this.mask, r2 = r * r;
     for (let q = Math.max(0, Math.ceil(y - r)); q <= Math.min(H - 1, y + r); q++)
       for (let p = Math.max(0, Math.ceil(x - r)); p <= Math.min(W - 1, x + r); p++)
         if (!m[q * W + p] && (p - x) * (p - x) + (q - y) * (q - y) <= r2) m[q * W + p] = 1;
-    this.navDirty = true; this.queue.push([1, x, y, r]);
+    this.touch(x, y, r); this.queue.push([1, x, y, r]);
   }
 
   /* grobes Wegenetz für die Bots */
   updateNav(t) {
+    const { W, H, NW, NH } = this;
     if (!this.navDirty || t - this.navT < 0.7) return;
     this.navDirty = false; this.navT = t;
+    /* nur den veränderten Ausschnitt neu prüfen, sonst ruckelt es in großen Welten */
+    const B = this.navFull ? [0, 0, W, H] : this.box, i0 = Math.max(0, B[0] / NAV - 1 | 0), j0 = Math.max(0, B[1] / NAV - 1 | 0), i1 = Math.min(NW - 1, B[2] / NAV + 1 | 0), j1 = Math.min(NH - 1, B[3] / NAV + 1 | 0); this.navFull = false; this.box = [1e9, 1e9, 0, 0];
     const lava = this.lv.liquid === 'lava' ? this.liquidY - 18 : H;
-    for (let j = 0; j < NH; j++) for (let i = 0; i < NW; i++) {
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = i * NAV + 10, y = j * NAV + 10; let ok = y < lava ? 1 : 0;
       for (let b = -9; ok && b <= 9; b += 6) for (let a = -9; a <= 9; a += 6) if (this.solid(x + a, y + b)) { ok = 0; break; }
       this.nav[j * NW + i] = ok;
@@ -333,6 +350,7 @@ class World {
 
   /* Abstand jeder Zelle zum Ziel */
   flow(x, y, out) {
+    const { NW, NH } = this;
     out.fill(65535);
     const q = World.q, nav = this.nav; let h = 0, t = 0;
     const ci = Math.max(0, Math.min(NW - 1, x / NAV | 0)), cj = Math.max(0, Math.min(NH - 1, y / NAV | 0));
@@ -353,6 +371,7 @@ class World {
 
   /* freie Stelle im Raum, z. B. für Kisten */
   freeSpot(rand) {
+    const { W, H } = this;
     for (let i = 0; i < 80; i++) {
       const x = 60 + rand() * (W - 120), y = 60 + rand() * (H - 120);
       if (y > this.liquidY - 20) continue;
@@ -365,6 +384,7 @@ class World {
 
   /* ---------- Bild ---------- */
   paint() {
+    const { W, H, TS } = this;
     const lv = this.lv, r = rng(this.seed ^ 0x9e3779), F = this.F;
     const S = 512, nA = noiseTile(r, S, 8, 5), nB = noiseTile(r, S, 5, 3);
     const lum = new Float32Array(S * S);
@@ -402,7 +422,7 @@ class World {
             const q = F[ua + x0], v = F[ub + x0]; up = d - (q + (F[ua + x1] - q) * fx) * (1 - fy) - (v + (F[ub + x1] - v) * fx) * fy;
             const s = up > 3 ? 1 : up < -3 ? -1 : up / 3; dk *= 1 + s * 0.2; if (d < 1.7) dk *= 1.35;
           }
-          const mv = mt ? mt[(ty >> 1) * W + (tx >> 1)] : 0;
+          const mv = mt ? mt[(ty / TS | 0) * W + (tx / TS | 0)] : 0;
           if (mv) { /* Material mit eigenem Muster */
             const l = mlut[mv]; let k = L, z = Math.max(dk, 0.62);
             if (mv === 5) { if ((tx + ty) % 44 < 15) { k = 0.05; } else k = 0.42 + L * 0.4; }
@@ -417,7 +437,7 @@ class World {
             const q = 0.72 + L * 0.42; R = cr[0] * q; Gc = cr[1] * q; B = cr[2] * q;
           }
           if (crack) {
-            const v = Math.abs(nB[((ty >> 1) & 511) * S + ((tx >> 1) & 511)] - 0.5);
+            const v = Math.abs(nB[((ty / TS | 0) & 511) * S + ((tx / TS | 0) & 511)] - 0.5);
             if (hot) {
               const lim = 0.004 + 0.016 * (ty / TH);
               if (v < lim * 2.6) { const q = 1 - v / (lim * 2.6); R += (crack[0] - R) * q * 0.9; Gc += (crack[1] - Gc) * q * 0.85; B += (crack[2] - B) * q * 0.7; }
@@ -445,6 +465,7 @@ class World {
   }
 
   decorate(r) {
+    const { W, H, TS } = this;
     const c = this.ctx, kind = this.lv.decor;
     c.save(); c.scale(TS, TS);
     const surf = (x, dir) => {
@@ -533,6 +554,7 @@ class World {
 
   /* ausstehende Krater und Aufschüttungen ins Bild übernehmen */
   flush() {
+    const { W, H, TS } = this;
     const c = this.ctx; if (!c || !this.queue.length) return;
     c.save(); c.beginPath(); c.rect(BORDER * TS, BORDER * TS, (W - 2 * BORDER) * TS, (H - 2 * BORDER) * TS); c.clip();
     for (const [add, x, y, r, runs] of this.queue) {
@@ -546,7 +568,7 @@ class World {
           g.addColorStop(0, 'rgba(12,6,8,.8)'); g.addColorStop(0.35, 'rgba(14,8,10,.5)'); g.addColorStop(1, 'rgba(14,8,10,0)');
           c.globalCompositeOperation = 'source-atop'; c.fillStyle = g; c.fillRect(X - R * 1.45, Y - R * 1.45, R * 2.9, R * 2.9);
         }
-        if (add === 2) for (let i = 0; i < runs.length; i += 3) c.clearRect(runs[i] * TS, runs[i + 1] * TS, runs[i + 2] * TS, TS);
+        if (add === 2) for (let i = 0; i < runs.length; i += 3) { const a = Math.floor(runs[i] * TS), b = Math.floor(runs[i + 1] * TS); c.clearRect(a, b, Math.ceil((runs[i] + runs[i + 2]) * TS) - a, Math.ceil((runs[i + 1] + 1) * TS) - b); }
         else { c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; blob(1, 0.09); c.fill(); }
       }
     }
@@ -555,11 +577,12 @@ class World {
 
   /* kleine Übersichtskarte */
   updateMini(t) {
+    const { W, H } = this;
     if (t - this.miniT < 0.8 && t >= this.miniT) return;
     this.miniT = t;
     const c = this.mini.getContext('2d'), img = c.createImageData(160, 110), D = img.data, k = hex(this.lv.rock[2]);
     for (let y = 0; y < 110; y++) for (let x = 0; x < 160; x++) {
-      const o = (y * 160 + x) * 4, wy = y * 10 + 5, m = this.mask[wy * W + x * 10 + 5];
+      const o = (y * 160 + x) * 4, wy = (y + 0.5) * H / 110 | 0, m = this.mask[wy * W + ((x + 0.5) * W / 160 | 0)];
       if (m) { const q = m > 2 ? hex(MATS[m].col[m === 7 ? 2 : 1]) : k; D[o] = q[0]; D[o + 1] = q[1]; D[o + 2] = q[2]; D[o + 3] = 225; }
       else if (wy > this.liquidY) { const l = this.lv.liquid === 'lava'; D[o] = l ? 255 : 60; D[o + 1] = l ? 90 : 170; D[o + 2] = l ? 30 : 220; D[o + 3] = 225; }
       else { D[o + 3] = 225; D[o] = 8; D[o + 1] = 5; D[o + 2] = 10; }
@@ -567,4 +590,4 @@ class World {
     c.putImageData(img, 0, 0);
   }
 }
-World.q = new Uint16Array(NW * NH);
+World.q = new Uint16Array(200 * 138); /* reicht für die größte Welt */

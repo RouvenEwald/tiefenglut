@@ -13,7 +13,7 @@ class Game {
   constructor(cfg, me, host) {
     this.cfg = cfg; this.me = me; this.host = host;
     this.diff = DIFFS[cfg.diff];
-    this.world = new World(cfg.own || cfg.level, cfg.seed); this.lv = this.world.lv; this.fuse = []; this.blame = 0; this.kinds = {}; this.guns = {};
+    this.world = new World(cfg.own || cfg.level, cfg.seed, cfg.size); this.lv = this.world.lv; this.fuse = []; this.blame = 0; this.kinds = {}; this.guns = {};
     cfg.players.forEach((p, i) => (p.guns || []).forEach(g => addGun(this, i + 1 + '.' + g.id, g, cfg.fair !== 0)));
     const key = (p, i, id) => (p.guns || []).some(g => g.id === id) ? i + 1 + '.' + id : id;
     this.t = 0; this.wait = 3.2; this.over = null;
@@ -102,7 +102,7 @@ class Game {
     const specs = SPECIALS.filter(s => !['napalm', 'erde'].includes(s.id) || R() < 0.5);
     const a = pick(specs); let b = pick(specs); while (b === a) b = pick(specs);
     const s = this.addShip({ id, team, name: boss ? 'Grubenkönig' : pick(names.length ? names : BOTNAMES), ship: boss ? 'brocken' : pick(SHIPS.filter(x => !x.drill)).id, main: boss ? 'schrot' : pick(MAINS).id, sp: boss ? ['rakete', 'sucher'] : [a.id, b.id], bot: 1, col: team === 2 ? 2 + id % 4 : 2 + (id - 10) % 4, hpf: hpf * this.diff.hp, scale, boss: boss ? 1 : 0 });
-    s.ai = { flow: new Uint16Array(NW * NH), ft: -9, mode: 'fly', mt: 0, err: 0, strafe: 1, stuck: 0, lx: 0, ly: 0 };
+    s.ai = { flow: new Uint16Array(this.world.NW * this.world.NH), ft: -9, mode: 'fly', mt: 0, err: 0, strafe: 1, stuck: 0, lx: 0, ly: 0 };
     return s;
   }
 
@@ -116,7 +116,7 @@ class Game {
       if (d > bd) { bd = d; best = p; }
     });
     let x = best.x, y = best.y - s.r - 3;
-    for (const o of this.ships) if (o !== s && o.alive && Math.hypot(o.x - x, o.y - y) < 26) { x += 30 * (x > W / 2 ? -1 : 1); y -= 24; }
+    for (const o of this.ships) if (o !== s && o.alive && Math.hypot(o.x - x, o.y - y) < 26) { x += 30 * (x > this.world.W / 2 ? -1 : 1); y -= 24; }
     this.emit(['P', s.id, x, y, s.life + 1]);
     if (this.world.solid(x, y)) this.emit(['C', x, y, s.r + 6]);
   }
@@ -436,7 +436,7 @@ class Game {
 
   /* ---------- Bots ---------- */
   think2(s) {
-    const ai = s.ai, w = this.world, D = this.diff, inp = { aim: s.a, turn: 0, th: false, f: 0 };
+    const { W, H, NW } = this.world, ai = s.ai, w = this.world, D = this.diff, inp = { aim: s.a, turn: 0, th: false, f: 0 };
     let o = null, bd = 1e9;
     for (const q of this.ships) if (q.alive && q.team !== s.team) { const d = Math.hypot(q.x - s.x, q.y - s.y) * (q.t.stealth && q.reveal <= 0 ? 1.5 : 1); if (d < bd) { bd = d; o = q; } }
     const dist = o ? Math.hypot(o.x - s.x, o.y - s.y) : 1e9;
@@ -533,14 +533,14 @@ class Game {
 
   rules() {
     if (this.t > this.nextCrate) {
-      this.nextCrate = this.t + 8 + Math.random() * 5;
-      if (this.crates.length < 4) { const p = this.world.freeSpot(Math.random); this.emit(['G', this.uid++, Math.random() * CRATES.length | 0, p[0], p[1]]); }
+      this.nextCrate = this.t + (8 + Math.random() * 5) * 4 / this.world.size.pads;
+      if (this.crates.length < this.world.size.crates) { const p = this.world.freeSpot(Math.random); this.emit(['G', this.uid++, Math.random() * CRATES.length | 0, p[0], p[1]]); }
     }
     const wv = this.cfg.mode === 'wellen';
     /* Bot, der lange niemanden findet, taucht an einem anderen Landeplatz auf */
     for (const s of this.ships) if (s.bot && s.alive) {
       const seen = s.ai.stuck < 14 && (this.t - s.lastT < 8 || s.reveal > 0); s.lost = seen ? 0 : (s.lost || 0) + DT;
-      if (s.lost > 30 || (s.lost > 8 && s.ai.stuck > 30)) { s.lost = 0; s.ai.stuck = 0; const h = s.hp; this.spawn(s); s.hp = h; }
+      if (s.lost > 30 * Math.max(1, this.world.W / 1600) || (s.lost > 8 && s.ai.stuck > 30)) { s.lost = 0; s.ai.stuck = 0; const h = s.hp; this.spawn(s); s.hp = h; }
     }
     for (const s of this.ships) if (!s.alive && s.wait <= 0 && (s.human ? (!wv || this.lives >= 0) : !wv)) this.spawn(s);
     if (!wv) return;

@@ -15,7 +15,7 @@
 
   const my = fix({ ...store.get('me', { name: 'Pilot ' + (1 + Math.random() * 89 | 0), ship: 'falke', main: 'mg', sp: ['rakete', 'granate'] }), guns });
   const fresh = () => Object.assign(my, fix({ ...my, guns })); /* Auswahl an die gespeicherten Waffen angleichen */
-  const set = Object.assign({ mode: 'duell', level: 'kristall', diff: 0, goal: 5, bots: 1, fair: 1 }, store.get('set', {})); set.seed = seed();
+  const set = Object.assign({ mode: 'duell', level: 'kristall', diff: 0, goal: 5, bots: 1, fair: 1, size: 'm' }, store.get('set', {})); set.seed = seed();
   let mate = null, mateReady = false, ready = false, net = null, role = null; /* null | host | gast */
   let G = null, state = 'title', paused = false, waiting = false, gen = 0, ack = 0, sent = 0, cfgNow = null, attract = true, ended = false, acc = 0, lastT = 0;
   const view = new View($('cv'));
@@ -71,6 +71,7 @@
     for (const b of $('specs').children) pressed(b, my.sp.includes(b.dataset.id));
     const col = COLORS[role === 'gast' ? 1 : 0];
     for (const b of $('ships').children) { const c = b.querySelector('canvas').getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 300, 150); c.drawImage(glow(col), 45, -30, 210, 210); c.translate(150, 75); c.rotate(-0.35); c.scale(4.3, 4.3); drawShip(c, b.dataset.id, col); }
+    { const z = $('sizes'); z.textContent = ''; for (const q of SIZES.slice(0, 3)) { const b = document.createElement('button'); b.textContent = q.name; pressed(b, set.size === q.id); b.onclick = () => { Sound.play('klick'); set.size = q.id; changed(); }; z.append(b); } }
     opts(); $('reroll').hidden = role === 'gast';
     const g = $('go'), mt = $('mate');
     if (!role) { g.textContent = 'Los'; g.disabled = false; mt.textContent = ''; }
@@ -84,16 +85,16 @@
     const job = ++thumbJob, here = state, list = here === 'setup' ? [...$('levels').children, ...$('own').querySelectorAll('button')] : [...$('w-list').querySelectorAll('.pickbox')], todo = [];
     const paint = (b, im) => { b.querySelector('canvas').getContext('2d').putImageData(im, 0, 0); };
     for (const b of list) {
-      const own = worlds.find(w => w.id === b.dataset.id) || (set.own && set.own.id === b.dataset.id ? set.own : null), key = own ? JSON.stringify(own) : b.dataset.id + set.seed;
+      const own = worlds.find(w => w.id === b.dataset.id) || (set.own && set.own.id === b.dataset.id ? set.own : null), key = own ? JSON.stringify(own) : b.dataset.id + set.size + set.seed;
       if (thumbMap.has(key)) paint(b, thumbMap.get(key)); else todo.push([b, key, own]);
     }
     const next = () => {
-      if (job !== thumbJob || state !== here || !todo.length) return; const [b, key, own] = todo.shift(), w = new World(own || b.dataset.id, set.seed), im = new ImageData(160, 110); drawWorld(w, im);
-      for (const p of w.pads) for (let x = p.x / 10 - 4 | 0; x < p.x / 10 + 4; x++) for (let y = p.y / 10 | 0; y < p.y / 10 + 2; y++) { const o = (y * 160 + x) * 4; im.data[o] = 123; im.data[o + 1] = 227; im.data[o + 2] = 140; }
+      if (job !== thumbJob || state !== here || !todo.length) return; const [b, key, own] = todo.shift(), w = new World(own || b.dataset.id, set.seed, set.size), im = new ImageData(160, 110); drawWorld(w, im);
+      const ux = 160 / w.W, uy = 110 / w.H; for (const p of w.pads) for (let x = Math.max(0, p.x * ux - 4 | 0); x < Math.min(160, p.x * ux + 4); x++) for (let y = p.y * uy | 0; y < p.y * uy + 2; y++) { const o = (y * 160 + x) * 4; im.data[o] = 123; im.data[o + 1] = 227; im.data[o + 2] = 140; }
       if (thumbMap.size > 60) thumbMap.delete(thumbMap.keys().next().value); thumbMap.set(key, im); paint(b, im); setTimeout(next, 30);
     }; setTimeout(next, 60);
   }
-  function changed() { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots, fair: set.fair }); if (role === 'host') sendLobby(); drawSetup(); }
+  function changed() { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots, fair: set.fair, size: set.size }); if (role === 'host') sendLobby(); drawSetup(); }
   function picked(q) { fresh(); store.set('me', { ...my, guns: [] }); if (net) net.ctl({ k: 'wahl', me: my, ready }); if (!q) drawSetup(); }
   const sendLobby = () => { if (!net) return; set.own = worlds.find(w => w.id === set.level) || null; net.ctl({ k: 'lobby', set, me: my }); };
   $('reroll').onclick = () => { set.seed = seed(); changed(); };
@@ -108,7 +109,7 @@
   const worlds = (Array.isArray(store.get('worlds', [])) ? store.get('worlds', []) : []).map(fixWorld).filter(Boolean).slice(0, 40); TG.worlds = worlds;
   const wnote = t => { $('w-note').textContent = t || ''; };
   function saveWorlds() { store.set('worlds', worlds); const ok = store.get('worlds', []).length === worlds.length; if (!ok) wnote('Der Speicher dieses Browsers ist voll oder gesperrt. Sichere die Welt über „Code teilen“.'); return ok; }
-  function card(w) { const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('b'), i = document.createElement('small'); b.className = 'pickbox'; b.dataset.id = w.id; c.width = 160; c.height = 110; n.textContent = w.name; const m = Object.keys(w.mats).map(k => MATS[k].name); i.textContent = LAYS.find(l => l.id === w.lay).name + (m.length ? ' mit ' + m.slice(0, 2).join(', ') + (m.length > 2 ? ' …' : '') : ''); b.append(c, n, i); return b; }
+  function card(w) { const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('b'), i = document.createElement('small'); b.className = 'pickbox'; b.dataset.id = w.id; c.width = 160; c.height = 110; n.textContent = w.name; const m = Object.keys(w.mats).map(k => MATS[k].name); i.textContent = (w.size === 'm' ? '' : sizeOf(w.size).name + ', ') + LAYS.find(l => l.id === w.lay).name + (m.length ? ' mit ' + m.slice(0, 2).join(', ') + (m.length > 2 ? ' …' : '') : ''); b.append(c, n, i); return b; }
   function drawWorlds() {
     const L = $('w-list'); L.textContent = '';
     for (const w of worlds) {
@@ -124,7 +125,7 @@
   $('w-new').onclick = () => { Sound.init(); Sound.play('klick'); if (worlds.length >= 40) { wnote('40 Welten sind das Maximum. Lösch erst eine.'); return; } const w = newWorld('Meine Welt ' + (worlds.length + 1)); rollWorld(w); wnote(''); show('welt'); editor.open(w); };
   $('w-load').onclick = async () => { const w = await codeToWorld($('w-code').value); if (!w) { wnote('Das ist kein gültiger Welten-Code.'); return; } if (worlds.some(x => x.id === w.id)) w.id = uid(); worlds.unshift(w); worlds.length = Math.min(40, worlds.length); saveWorlds(); $('w-code').value = ''; wnote('„' + w.name + '“ ist geladen.'); drawWorlds(); };
   const keepWorld = s => { const w = fixWorld(s), i = worlds.findIndex(x => x.id === w.id); if (i < 0) worlds.unshift(w); else worlds[i] = w; saveWorlds(); set.level = w.id; changedQuiet(); };
-  const changedQuiet = () => { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots, fair: set.fair }); };
+  const changedQuiet = () => { set.own = worlds.find(w => w.id === set.level) || null; store.set('set', { mode: set.mode, level: set.level, diff: set.diff, goal: set.goal, bots: set.bots, fair: set.fair, size: set.size }); };
   function testWorld(s) { keepWorld(s); testing = 'welt'; begin({ level: s.id, own: s, seed: s.seed, mode: 'duell', goal: 5, bots: 1, diff: 0, players: [{ ...my }] }); }
   const editor = new Editor({ click: () => { Sound.init(); Sound.play('klick'); }, close: s => { keepWorld(s); show('welten'); }, test: testWorld }); TG.editor = editor;
 
@@ -205,7 +206,7 @@
         mate = fix(m.me); mateReady = false;
         if (state === 'play' && cfgNow) net.ctl({ k: 'start', cfg: cfgNow }); else { sendLobby(); show('setup'); }
         break;
-      case 'lobby': if (role !== 'gast') return; { const s = m.set || {}; set.mode = s.mode === 'wellen' ? 'wellen' : 'duell'; set.own = fixWorld(s.own); set.level = set.own ? set.own.id : byId(LEVELS, s.level).id; for (const k of ['diff', 'goal', 'bots', 'seed', 'fair']) set[k] = Number(s[k]) || 0; mate = fix(m.me || {}); if (state !== 'setup') { ready = false; if (state === 'play') toAttract(); show('setup'); } else drawSetup(); } break;
+      case 'lobby': if (role !== 'gast') return; { const s = m.set || {}; set.mode = s.mode === 'wellen' ? 'wellen' : 'duell'; set.own = fixWorld(s.own); set.level = set.own ? set.own.id : byId(LEVELS, s.level).id; for (const k of ['diff', 'goal', 'bots', 'seed', 'fair']) set[k] = Number(s[k]) || 0; set.size = ['s', 'm', 'l'].includes(s.size) ? s.size : 'm'; mate = fix(m.me || {}); if (state !== 'setup') { ready = false; if (state === 'play') toAttract(); show('setup'); } else drawSetup(); } break;
       case 'wahl': if (role === 'host') { mate = fix(m.me || {}); mateReady = !!m.ready; if (state === 'setup') drawSetup(); } break;
       case 'start': if (role === 'gast') { mate = fix(m.cfg.players[0] || {}); begin(m.cfg); } break;
       case 'geladen': if (role === 'host' && G && state === 'play') { gen++; ack = 0; G.resync(); net.ctl({ k: 'los', g: gen }); waiting = false; view.hold = false; wait(''); } break;
@@ -221,14 +222,14 @@
   /* ---------- Spielablauf ---------- */
   function start() {
     const players = [{ ...my }]; if (role === 'host') players.push({ ...mate });
-    const cfg = { level: set.level, own: set.own || null, seed: set.seed, mode: set.mode, goal: set.goal, bots: set.bots, diff: set.diff, fair: set.fair, players };
+    const cfg = { level: set.level, own: set.own || null, size: set.size, seed: set.seed, mode: set.mode, goal: set.goal, bots: set.bots, diff: set.diff, fair: set.fair, players };
     if (role === 'host') net.ctl({ k: 'start', cfg });
     begin(cfg);
   }
   function drop() { if (!G) return; const w = G.world; for (const c of [w.canvas, w.back, w.mini]) if (c) c.width = c.height = 0; G = null; }
   function begin(cfg) {
     const own = cfg.own ? fixWorld(cfg.own) : null;
-    cfg = { level: own ? own.id : byId(LEVELS, cfg.level).id, own, seed: cfg.seed >>> 0, mode: cfg.mode === 'wellen' ? 'wellen' : 'duell', goal: clamp(cfg.goal | 0, 1, 50), bots: clamp(cfg.bots | 0, 0, 3), diff: clamp(cfg.diff | 0, 0, 2), fair: cfg.fair === 0 ? 0 : 1, players: cfg.players.slice(0, 2).map(fix) };
+    cfg = { level: own ? own.id : byId(LEVELS, cfg.level).id, own, size: ['s', 'm', 'l'].includes(cfg.size) ? cfg.size : 'm', seed: cfg.seed >>> 0, mode: cfg.mode === 'wellen' ? 'wellen' : 'duell', goal: clamp(cfg.goal | 0, 1, 50), bots: clamp(cfg.bots | 0, 0, 3), diff: clamp(cfg.diff | 0, 0, 2), fair: cfg.fair === 0 ? 0 : 1, players: cfg.players.slice(0, 2).map(fix) };
     cfgNow = cfg; show('play'); attract = false; ended = false; wait('Grabe die Höhle …'); $('wait-x').hidden = true; waiting = true; view.hold = true; drop();
     setTimeout(() => {
       G = new Game(cfg, role === 'gast' ? 2 : 1, role !== 'gast'); G.world.paint();
@@ -256,7 +257,7 @@
   }
   $('e-again').onclick = () => { if (testing) { testing === 'welt' ? testWorld(editor.s) : testGun(gunEd.s); return; } set.seed = seed(); start(); };
   $('e-menu').onclick = () => { if (testing) { backToEditor(); return; } if (role === 'host') { mateReady = false; sendLobby(); } toAttract(); show('setup'); };
-  $('pause-b').onclick = () => { if (ended) return; paused = !role; $('pause-t').textContent = role ? 'Das Spiel läuft auf beiden Geräten weiter.' : ''; $('p-end').textContent = testing ? 'Zurück zum Editor' : 'Spiel verlassen'; $('pause').hidden = false; ctl.reset(); Sound.thrust(0); };
+  $('pause-b').onclick = () => { if (ended) return; paused = !role; $('pause-t').textContent = role ? 'Das Spiel läuft auf beiden Geräten weiter.' : ''; $('p-end').textContent = testing ? 'Zurück zum Editor' : 'Spiel verlassen'; $('p-zero').hidden = opt.mode !== 'gyro'; $('pause').hidden = false; ctl.reset(); Sound.thrust(0); };
   $('p-go').onclick = () => { paused = false; $('pause').hidden = true; lastT = performance.now(); };
   $('p-snd').onclick = () => { Sound.on = !Sound.on; $('p-snd').textContent = Sound.on ? 'Ton aus' : 'Ton an'; Sound.thrust(0); };
   const backToEditor = () => { const t = testing; toAttract(); testing = ''; show(t); (t === 'welt' ? editor : gunEd).resume(); };
@@ -282,22 +283,28 @@
 
   /* ---------- Einstellungen ---------- */
   const tryout = new Tryout($('try'), opt, () => my.ship), saveOpt = () => { store.set('opt', opt); store.set('lay', lay); };
-  boxes($('steer'), STEER, m => m.name, id => { opt.mode = id; tryout.st.up(); drawOpt(); });
+  boxes($('steer'), STEER, m => m.name, id => { opt.mode = id; tryout.st.up(); if (id === 'gyro') Gyro.start().then(() => setTimeout(gyroNote, 1200)); drawOpt(); });
+  const gyroNote = () => { $('o-gynote').textContent = opt.mode === 'gyro' ? Gyro.hint() : ''; };
+  /* Safari vergisst die Erlaubnis beim Neuladen, deshalb bei der nächsten Berührung erneut fragen */
+  addEventListener('click', () => { if (opt.mode === 'gyro' && Gyro.state === 'aus') Gyro.start(); }, true);
   function drawOpt() {
     for (const b of $('steer').children) pressed(b, b.dataset.id === opt.mode);
     $('steer-info').textContent = byId(STEER, opt.mode).info + '.';
     const f = $('sliders'); f.innerHTML = '';
     for (const [k, name, a, b, st, unit, only] of SLIDERS) {
-      if (only && only !== opt.mode) continue; const max = k === 'turn' && opt.mode !== 'klassisch' ? 100 : b;
+      const spin = opt.mode === 'klassisch' || opt.mode === 'gyro' && opt.gy === 'dreht'; if (only && !only.split(' ').includes(opt.mode) || k === 'curve' && !spin) continue; const max = k === 'turn' && !spin ? 100 : b;
       const l = document.createElement('label'); l.className = 'sl'; l.innerHTML = `<span>${name}</span><output></output><input type="range" id="o-${k}" min="${a}" max="${max}" step="${st}">`;
       const i = l.lastChild, out = l.children[1], say = () => { out.textContent = String(+(+i.value).toFixed(1)).replace('.', ',') + unit; }; i.value = opt[k]; say();
       i.oninput = () => { opt[k] = +i.value; say(); ctl.layout(); saveOpt(); }; f.append(l);
     }
-    $('o-follow').hidden = opt.mode === 'zonen'; for (const b of $('o-follow').querySelectorAll('button')) pressed(b, (b.dataset.v === '1') === opt.follow);
+    $('o-gyro').hidden = opt.mode !== 'gyro'; for (const b of $('o-gy').children) pressed(b, b.dataset.v === opt.gy); pressed($('o-flip'), opt.flip);
+    $('o-follow').hidden = opt.mode === 'zonen' || opt.mode === 'gyro'; for (const b of $('o-follow').querySelectorAll('button')) pressed(b, (b.dataset.v === '1') === opt.follow);
     ctl.layout(); saveOpt();
   }
   for (const b of $('o-follow').querySelectorAll('button')) b.onclick = () => { opt.follow = b.dataset.v === '1'; Sound.play('klick'); drawOpt(); };
-  const openOpt = () => { Sound.init(); ctl.reset(); $('einst').hidden = false; $('o-form').scrollTop = 0; drawOpt(); };
+  for (const b of $('o-gy').children) b.onclick = () => { opt.gy = b.dataset.v; Gyro.zero(); Sound.play('klick'); drawOpt(); };
+  $('o-flip').onclick = () => { opt.flip = !opt.flip; Sound.play('klick'); drawOpt(); }; $('o-zero').onclick = $('p-zero').onclick = () => { Gyro.zero(); Sound.play('klick'); };
+  const openOpt = () => { setTimeout(gyroNote, 1200); Sound.init(); ctl.reset(); $('einst').hidden = false; $('o-form').scrollTop = 0; drawOpt(); };
   $('b-opt').onclick = $('p-opt').onclick = openOpt;
   $('einst-back').onclick = () => { $('einst').hidden = true; tryout.st.up(); };
   $('o-std').onclick = () => { const m = opt.mode; Object.assign(opt, OPT0, { mode: m }); drawOpt(); };
@@ -340,6 +347,7 @@
     if (state === 'setup' || state === 'welten' || state === 'welt' || state === 'waffen') return; if (state === 'waffe') { gunEd.tick(dt); return; } /* Menü deckt alles ab */
     const run = attract || (!paused && !waiting);
     if (run) {
+      if (!attract && G.wait > 0) Gyro.zero(); /* so wie du es beim Start hältst, ist geradeaus */
       if (!attract) { G.input = $('pause').hidden ? ctl.read() : { aim: null, turn: 0, th: false, f: 0 }; const me = G.my; Sound.thrust(me && me.alive && me.th ? 1 : 0); }
       acc = Math.min(acc + dt, 0.12); while (acc >= DT) { G.step(); acc -= DT; }
       if (!attract && G.over && !ended && G.t - G.over.t > 1.6) finish();

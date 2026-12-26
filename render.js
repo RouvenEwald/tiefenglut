@@ -101,7 +101,7 @@ function weaponIcon(c, id, size) {
 class View {
   constructor(cv) {
     this.cv = cv; this.c = cv.getContext('2d', { alpha: false });
-    this.parts = []; this.arcs = []; this.feed = []; this.shake = 0; this.cx = W / 2; this.cy = H / 2; this.t = 0; this.msg = null; this.flash = 0; this.hurtT = 0;
+    this.parts = []; this.arcs = []; this.feed = []; this.shake = 0; this.cx = 800; this.cy = 550; this.t = 0; this.msg = null; this.flash = 0; this.hurtT = 0;
     this.resize();
   }
   resize() {
@@ -178,7 +178,7 @@ class View {
   }
 
   frame(G, dt, ctl, attract) {
-    const c = this.c, w = G.world, Z = this.z * this.d; this.t += dt; const t = this.t;
+    const c = this.c, w = G.world, { W, H, TS } = w, Z = this.z * this.d; this.t += dt; const t = this.t;
     for (const e of G.fx) this.event(e, G); G.fx.length = 0;
     w.flush(); this.stepParts(dt);
     /* Kamera */
@@ -230,7 +230,7 @@ class View {
   }
 
   liquid(G, x0, vw, t, over) {
-    const c = this.c, y = G.world.liquidY, lava = G.lv.liquid === 'lava', a = Math.max(BORDER, x0 - 4), b = Math.min(W - BORDER, x0 + vw + 4);
+    const { W, H } = G.world, c = this.c, y = G.world.liquidY, lava = G.lv.liquid === 'lava', a = Math.max(BORDER, x0 - 4), b = Math.min(W - BORDER, x0 + vw + 4);
     c.beginPath(); c.moveTo(a, H - BORDER); for (let x = a; x <= b + 8; x += 9) c.lineTo(Math.min(x, b), y + Math.sin(x * 0.035 + t * (lava ? 0.9 : 1.7)) * 2.4 + Math.sin(x * 0.081 - t * 1.3) * 1.4); c.lineTo(b, H - BORDER); c.closePath();
     if (!over) { const g = c.createLinearGradient(0, y, 0, H); if (lava) { g.addColorStop(0, '#ffd257'); g.addColorStop(0.12, '#ff7a24'); g.addColorStop(1, '#a51f0c'); } else { g.addColorStop(0, 'rgba(70,190,215,.62)'); g.addColorStop(0.3, 'rgba(24,110,150,.7)'); g.addColorStop(1, 'rgba(6,42,74,.92)'); } c.fillStyle = g; c.fill(); }
     else {
@@ -320,7 +320,7 @@ class View {
   text(s, x, y, font, col, al = 'left') { const c = this.c; c.font = font; c.textAlign = al; c.fillStyle = 'rgba(12,5,12,.65)'; c.fillText(s, x + 1, y + 1.4); c.fillStyle = col; c.fillText(s, x, y); }
 
   hud(G, t) {
-    const c = this.c, me = G.my, pl = this.place, L = 0;
+    const { W, H } = G.world, c = this.c, me = G.my, pl = this.place, L = 0;
     if (me) { /* Hülle */
       const T = 0; c.save(); c.translate(pl.info.x, pl.info.y); c.scale(pl.info.k, pl.info.k);
       const bw = this.big ? 190 : 138, f = clamp(me.hp / me.max, 0, 1);
