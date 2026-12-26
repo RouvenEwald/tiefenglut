@@ -7,8 +7,24 @@ const GSL = {
   n: ['Geschosse pro Schuss', 1, 12, 1, '', 1], spread: ['Streuung', 0, 60, 1, '°', 3], iv: ['Zeit zwischen zwei Schüssen', 0.07, 3, 0.01, ' s', 0.17], ammo: ['Magazin', 1, 30, 1, ' Schuss', 3], rl: ['Nachladen', 2, 20, 0.5, ' s', 6], spd: ['Tempo', 60, 900, 10, '', 480], kick: ['Rückstoß', 0, 150, 5, '', 0],
   g: ['Schwerkraft', -100, 200, 10, ' %', 10], life: ['Flugzeit', 0.2, 6, 0.1, ' s', 1.2], acc: ['Beschleunigung', 0, 900, 20, '', 0], bounce: ['Abprallen', 0, 95, 5, ' %', 0], home: ['Zielsuche', 0, 6, 0.2, '', 0], wave: ['Schlängeln', 0, 60, 5, '°', 0], drag: ['Luftwiderstand', 0, 4, 0.2, '', 0], dig: ['Bohren', 0, 14, 1, '', 0], prox: ['Auslöser', 20, 90, 2, ' weit', 46],
   dmg: ['Direkttreffer', 0, 40, 0.5, '', 5], sd: ['Explosionsschaden', 0, 50, 1, '', 0], sr: ['Explosionsradius', 0, 110, 2, '', 0], ex: ['Krater', 0, 60, 1, '', 3], push: ['Druckwelle', -250, 400, 10, '', 0], burst: ['Splitter', 0, 12, 1, '', 0],
-  size: ['Größe', 50, 250, 5, ' %', 100], glow: ['Leuchten', 0, 200, 5, ' %', 100], imp: ['Größe des Effekts', 50, 220, 5, ' %', 100], pitch: ['Tonhöhe', 40, 220, 5, ' %', 100]
+  size: ['Größe', 50, 250, 5, ' %', 100], glow: ['Leuchten', 0, 200, 5, ' %', 100], imp: ['Größe des Effekts', 50, 220, 5, ' %', 100], pitch: ['Tonhöhe', 40, 220, 5, ' %', 100],
+  pn: ['Anzahl je Treffer', 1, 6, 1, '', 1], pm: ['Höchstens gleichzeitig', 1, 12, 1, '', 3], pl: ['Lebensdauer', 2, 45, 1, ' s', 14], ph: ['Hülle', 2, 120, 2, '', 20], pv: ['Tempo', 20, 260, 10, '', 90], pr: ['Sichtweite', 80, 600, 10, '', 280], pd: ['Schaden pro Sekunde', 0, 40, 0.5, '', 8], pt: ['Zeit zwischen zwei Kugeln', 0.08, 2, 0.02, ' s', 0.2], pz: ['Größe des Wesens', 50, 220, 5, ' %', 100]
 };
+/* Was am Einschlag zurückbleibt und von selbst weitermacht (Verhalten in wesen.js).
+   lim = höchstens je Treffer / gleichzeitig, mul = Teile je Stück, keys = Regler, def = Vorgaben, val = an simulierten Duellen geeicht, für Spezial- und Hauptwaffe */
+const PETS = {
+  '': { name: 'Nichts' },
+  turm: { name: 'Geschützturm', info: 'Setzt sich am Fels fest, auch an der Decke, und schießt auf Gegner in Sicht.', lim: [2, 6], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pr', 'pt', 'pd', 'pz'], lab: { pd: 'Schaden je Kugel' }, def: { pn: 1, pm: 1, pl: 20, ph: 40, pr: 290, pt: 0.2, pd: 3, pz: 100 }, val: [0.72, 0.9] },
+  glibber: { name: 'Glibber', info: 'Kriecht über Boden, Wand und Decke zum Gegner, springt ihn an, klebt fest und bremst. Abgeschossen teilt er sich.', lim: [4, 12], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 2, pm: 4, pl: 16, ph: 14, pv: 90, pr: 300, pd: 9, pz: 100 }, val: [0.9, 2.4] },
+  krabbler: { name: 'Krabbler', info: 'Eine Mine auf Beinen: läuft zum Gegner, springt und explodiert.', lim: [4, 10], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], lab: { pd: 'Explosionsschaden' }, def: { pn: 2, pm: 4, pl: 14, ph: 8, pv: 110, pr: 300, pd: 18, pz: 100 }, val: [1, 1.5] },
+  schwarm: { name: 'Mückenschwarm', info: 'Fliegt dem Gegner durch die Höhle nach und sticht. Ohne Ziel kreist er um dich.', lim: [3, 8], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 2, pl: 12, ph: 12, pv: 120, pr: 340, pd: 7, pz: 100 }, val: [1.38, 1.7] },
+  wurm: { name: 'Wühlwurm', info: 'Frisst sich quer durch den Fels zum Gegner und hinterlässt Gänge.', lim: [2, 4], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 1, pl: 12, ph: 30, pv: 110, pr: 420, pd: 14, pz: 100 }, val: [1.2, 2.2] },
+  schleim: { name: 'Fließschleim', info: 'Läuft an Wänden herunter, tropft von der Decke und sammelt sich in Pfützen. Verätzt und bremst.', lim: [4, 7], mul: 5, keys: ['pn', 'pm', 'pl', 'pv', 'pd', 'pz'], lab: { pv: 'Fließtempo', pn: 'Menge je Treffer', pz: 'Größe der Tropfen' }, def: { pn: 2, pm: 5, pl: 10, pv: 70, pd: 12, pz: 100 }, val: [1.06, 2.1] },
+  sand: { name: 'Rieselsand', info: 'Rieselt herab, rutscht den Hang hinunter und türmt sich zu neuem Boden auf.', lim: [6, 7], mul: 6, keys: ['pn', 'pd', 'pz'], lab: { pd: 'Schaden je Körnchen', pn: 'Menge je Treffer', pz: 'Größe der Körner' }, def: { pn: 3, pm: 7, pl: 9, pd: 2, pz: 100 }, val: [0.95, 0.47] },
+  wucher: { name: 'Wucherwurzel', info: 'Wächst auf den Gegner zu, verzweigt sich und lässt festen Boden stehen.', lim: [3, 6], mul: 1, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'pd', 'pz'], lab: { pl: 'Wächst', pz: 'Dicke', pv: 'Wuchstempo' }, def: { pn: 1, pm: 4, pl: 5, pv: 90, pr: 360, pd: 10, pz: 100 }, val: [2.1, 1.4] }
+};
+const petCap = g => PETS[g.pet].mul * g.pm;
+function setPet(g, id) { g.pet = PETS[id] ? id : ''; if (id) Object.assign(g, PETS[id].def); }
 const PATS = [['streu', 'Zufällig'], ['facher', 'Fächer'], ['neben', 'Nebeneinander'], ['rund', 'Rundum']];
 const EFFS = [['', 'Ohne'], ['brand', 'Flammen'], ['blitz', 'Lähmung'], ['erde', 'Baut Erde']];
 const FORMS = [['kugel', 'Kugel'], ['strahl', 'Strahl'], ['pfeil', 'Pfeil'], ['rakete', 'Rakete'], ['stern', 'Stern'], ['ring', 'Ring'], ['klinge', 'Säge'], ['kristall', 'Kristall'], ['herz', 'Herz']];
@@ -18,7 +34,7 @@ const SNDS = [['mg', 'Knattern'], ['laser', 'Zapp'], ['schrot', 'Wumms'], ['plas
 const PALETTE = ['#ff5f45', '#ff9a3a', '#ffd257', '#b6e34a', '#4fd58a', '#35d6c3', '#5ab8ff', '#7a7dff', '#b277ff', '#ff6fc8', '#f6ebdc', '#8d8794'];
 
 function newGun(slot) {
-  const g = { v: 1, id: 'g' + uid().slice(1), name: 'Neue Waffe', slot: slot || 'main', pat: 'streu', stick: 0, eff: '', form: 'kugel', c1: '#fff1c4', c2: '#ff9a3a', trail: '', look: 'feuer', snd: 'mg' };
+  const g = { v: 1, id: 'g' + uid().slice(1), name: 'Neue Waffe', slot: slot || 'main', pat: 'streu', stick: 0, eff: '', pet: '', form: 'kugel', c1: '#fff1c4', c2: '#ff9a3a', trail: '', look: 'feuer', snd: 'mg' };
   for (const k in GSL) g[k] = GSL[k][5]; return g;
 }
 function fixGun(o) {
@@ -27,6 +43,7 @@ function fixGun(o) {
   for (const k in GSL) { const [, a, b, , , d] = GSL[k]; g[k] = Number.isFinite(o[k]) ? clamp(Math.round(o[k] * 100) / 100, a, b) : d; }
   for (const k of ['n', 'ammo', 'burst']) g[k] = Math.round(g[k]);
   g.pat = one(PATS, o.pat, 'streu'); g.eff = one(EFFS, o.eff, ''); g.form = one(FORMS, o.form, 'kugel'); g.trail = one(TRAILS, o.trail, ''); g.look = one(IMPS, o.look, 'feuer'); g.snd = one(SNDS, o.snd, 'mg'); g.stick = o.stick ? 1 : 0;
+  g.pet = typeof o.pet === 'string' && Object.hasOwn(PETS, o.pet) ? o.pet : ''; for (const k of ['pn', 'pm', 'pl']) g[k] = Math.round(g[k]); if (g.pet) { const l = PETS[g.pet].lim; g.pn = Math.min(g.pn, l[0]); g.pm = Math.min(g.pm, l[1]); }
   for (const k of ['c1', 'c2']) if (/^#[0-9a-fA-F]{6}$/.test(o[k])) g[k] = o[k].toLowerCase();
   if (!Number.isFinite(o.iv) && o.rate > 0) g.iv = clamp(Math.round(100 / o.rate) / 100, 0.07, 3); /* ältere Codes kannten Schüsse pro Sekunde */
   g.iv = Math.max(g.iv, Math.ceil(g.n * 2.5) / 100); /* höchstens 40 Geschosse je Sekunde */
@@ -46,8 +63,15 @@ function gunPower(g, q = 1) { /* q = Anteil des Schadens, der gelten soll */
   if (g.stick) { hit = (sd * (0.3 + sr / 170) + g.burst * sd * 0.1 + brand) * Math.sqrt(g.prox / 46); p = 0.5; }
   if (g.slot === 'main') p /= 1 + Math.abs(g.push) / 450;
   const main = g.slot === 'main', sec = main ? g.n * rate : g.n * g.ammo / (g.ammo / rate + g.rl);
-  let v = hit * p * (g.stick ? 1 : reach) * sec * (g.eff === 'erde' ? 0.4 : 1) + Math.min(60, sec) * g.ex * g.ex * 0.0035; if (g.eff === 'blitz') v += main ? 9 : 3;
+  let v = hit * p * (g.stick ? 1 : reach) * sec * (g.eff === 'erde' ? 0.4 : 1) + Math.min(60, sec) * g.ex * g.ex * 0.0035 + petPower(g, q, sec); if (g.eff === 'blitz') v += main ? 9 : 3;
   return Math.max(1, Math.round(v / (main ? 43 : 16) * 100));
+}
+
+/* Beitrag der Wesen: wie viele gleichzeitig leben, was sie anrichten können und wie oft sie dazu kommen */
+function petPower(g, q, sec) {
+  if (!g.pet) return 0; const P = PETS[g.pet], cap = petCap(g), rate = sec * g.pn * P.mul, live = Math.min(cap, rate * g.pl), d = g.pd * q, tough = 0.75 + 0.25 * Math.min(2, g.ph / P.def.ph || 1), run = Math.pow(g.pv / (P.def.pv || g.pv), 0.15) * Math.pow(g.pr / (P.def.pr || g.pr), 0.12), big = Math.pow(g.pz / 100, 0.4);
+  const work = g.pet === 'turm' ? live * d / g.pt * Math.pow(g.pr / 290, 0.3) * tough : g.pet === 'krabbler' ? Math.min(rate, cap / 4) * d * run * tough : g.pet === 'sand' ? rate * d : g.pet === 'schleim' ? Math.sqrt(live / 25) * d * big : Math.pow(live, g.pet === 'wucher' ? 0.85 : 0.95) * d * run * tough * big;
+  return work * P.val[g.slot === 'main' ? 1 : 0];
 }
 
 /* Ausgleich: Anteil von Direkt-, Explosions- und Flammenschaden, mit dem die Waffe auf Stärke 100 kommt.
@@ -61,10 +85,15 @@ function addGun(G, key, g, fair) {
   const q = fair ? fairShare(g) : 1, z = g.size / 100, sr = g.sr || (g.push || g.eff === 'blitz' ? 30 : 0), look = { own: g, fx: key, name: g.name };
   const dirt = g.eff === 'erde' ? Math.max(12, g.ex) : 0, base = { ...look, g: g.g / 150, r: 2 + 2.2 * z, bounce: g.bounce / 100, eff: g.eff, dirt };
   G.kinds[key] = { ...base, life: g.stick ? 30 : g.life, dmg: g.stick ? 0 : g.dmg * q, ex: dirt ? 0 : g.ex, sr, sd: g.sd * q, push: g.push, burst: g.burst, drag: g.drag, wave: g.wave / 57.3, home: g.home, dig: g.dig ? Math.max(5, g.dig) : 0,
-    acc: g.acc || g.home ? Math.max(1, g.acc) : 0, vmax: Math.min(950, g.spd + g.acc * 1.3) + 1, sync: g.home > 0 || !!g.stick, cap: g.home || g.dig || g.stick ? 14 : 80 };
+    acc: g.acc || g.home ? Math.max(1, g.acc) : 0, vmax: Math.min(950, g.spd + g.acc * 1.3) + 1, nest: !!g.pet, sync: g.home > 0 || !!g.stick, cap: g.home || g.dig || g.stick ? 14 : 80 };
   if (g.stick) Object.assign(G.kinds[key], { stick: true, arm: 0.6, prox: g.prox, hp: 8, bounce: 0, dig: 0 });
   if (g.burst) G.kinds[key + '~'] = { ...base, g: 1, life: 1.5, r: 1.6 + 1.3 * z, dmg: g.dmg * 0.35 * q, ex: dirt ? 0 : Math.min(18, g.ex * 0.5), sr: g.sr * 0.5, sd: g.sd * 0.4 * q, push: g.push * 0.3, eff: '', dirt: 0, small: true, cap: 80 };
   if (g.eff === 'brand') G.kinds[key + '^'] = { ...SHOTS.feuer, burn: SHOTS.feuer.burn * q, as: 'feuer', name: g.name, small: true };
+  if (g.pet) {
+    const P = PETS[g.pet], pz = g.pz / 100, R = { turm: 8, glibber: 7, krabbler: 6, schwarm: 9, wurm: 6, schleim: 4.6, sand: 4, wucher: 5 }[g.pet], pet = G.kinds[key + '*'] = { ...look, fx: key + '*', quiet: true, small: g.pet !== 'krabbler', pet: g.pet, z: pz, r: R * pz, life: g.pl, hp: P.keys.includes('ph') ? g.ph : 0, v: g.pv, see: g.pr, beat: g.pt, dmg: g.pd * q, litter: g.pn * P.mul, cap: petCap(g), sync: true, slow: P.mul > 1 };
+    if (g.pet === 'glibber') G.kinds[key + '*+'] = { ...pet, kid: true, z: pz * 0.62, r: R * pz * 0.62, hp: g.ph * 0.35, dmg: g.pd * q * 0.45, v: g.pv * 1.25 };
+    if (g.pet === 'turm') G.kinds[key + '!'] = { ...look, small: true, quiet: true, pew: true, g: 0, life: Math.max(0.5, g.pr / 480), r: 3, dmg: g.pd * q, ex: 2, sr: 0, sd: 0, push: 0, burst: 0, eff: '', dirt: 0, bounce: 0, cap: 80 };
+  }
   G.guns[key] = { id: key, name: g.name, own: g, shot: key, n: g.n, pat: g.pat, spread: g.spread / 57.3, spd: g.spd, cd: g.iv, ammo: g.ammo, rl: g.rl, kick: Math.min(g.kick, 260 * g.iv), hold: true, share: q, ai: [g.sr ? 60 : 20, clamp(g.spd * g.life * 0.9, 120, 400)] };
 }
 
@@ -79,20 +108,31 @@ const PRESETS = [
   ['Schwarm', { slot: 'spec', ammo: 2, n: 5, pat: 'facher', spread: 35, iv: 0.67, rl: 8, dmg: 5, sd: 5, sr: 26, ex: 8, spd: 220, home: 3.4, life: 3.2, g: 0, form: 'pfeil', c1: '#e6d8ff', c2: '#b277ff', trail: 'licht', snd: 'rakete', look: 'welle' }],
   ['Mine', { slot: 'spec', ammo: 3, iv: 0.45, rl: 8, sd: 42, sr: 74, ex: 30, spd: 120, g: 100, stick: 1, prox: 46, form: 'stern', c1: '#8f8794', c2: '#ff5f45', snd: 'wurf', size: 120 }],
   ['Bohrer', { slot: 'spec', ammo: 2, iv: 0.62, rl: 7, dmg: 14, sd: 28, sr: 64, ex: 32, spd: 250, dig: 9, life: 2.4, g: 0, spread: 0, form: 'rakete', c1: '#d99a3a', c2: '#ffd257', trail: 'funken', snd: 'rakete' }],
-  ['Feuerwerk', { slot: 'spec', ammo: 1, iv: 1, rl: 7, dmg: 8, sd: 14, sr: 42, ex: 16, spd: 280, life: 0.9, g: 60, burst: 11, form: 'stern', c1: '#ffd257', c2: '#ff6fc8', trail: 'funken', look: 'splitter', snd: 'wurf', size: 130, glow: 160 }]
+  ['Feuerwerk', { slot: 'spec', ammo: 1, iv: 1, rl: 7, dmg: 8, sd: 14, sr: 42, ex: 16, spd: 280, life: 0.9, g: 60, burst: 11, form: 'stern', c1: '#ffd257', c2: '#ff6fc8', trail: 'funken', look: 'splitter', snd: 'wurf', size: 130, glow: 160 }],
+  ['Glibberspucker', { slot: 'main', iv: 0.5, dmg: 5, spd: 380, life: 1.6, g: 40, spread: 2, ex: 0, pet: 'glibber', pn: 1, pm: 5, pl: 8, ph: 6, pd: 5, pz: 65, form: 'kugel', c1: '#e6ffd0', c2: '#7be04a', trail: 'blasen', look: 'farbe', snd: 'plasma', size: 130 }],
+  ['Geschützturm', { slot: 'spec', ammo: 1, iv: 0.5, rl: 14, dmg: 4, spd: 240, life: 2.5, g: 90, spread: 0, ex: 0, pet: 'turm', form: 'kristall', c1: '#a49bb0', c2: '#ff5f45', snd: 'wurf', size: 120, look: 'splitter' }],
+  ['Glibber', { slot: 'spec', ammo: 2, iv: 0.5, rl: 9, dmg: 4, spd: 300, life: 2.2, g: 90, spread: 0, ex: 0, pet: 'glibber', form: 'kugel', c1: '#e6ffd0', c2: '#6fe04a', trail: 'blasen', look: 'farbe', snd: 'plasma', size: 170, glow: 120 }],
+  ['Krabbelminen', { slot: 'spec', ammo: 2, iv: 0.5, rl: 9, dmg: 3, spd: 280, life: 2.2, g: 100, spread: 0, ex: 0, pet: 'krabbler', pn: 3, pm: 6, form: 'stern', c1: '#8f8794', c2: '#ff9a3a', snd: 'wurf', size: 130 }],
+  ['Mückennest', { slot: 'spec', ammo: 1, iv: 0.5, rl: 9, dmg: 3, spd: 260, life: 1.6, g: 60, spread: 0, ex: 0, pet: 'schwarm', form: 'kugel', c1: '#3a3040', c2: '#ffd257', trail: 'funken', look: 'splitter', snd: 'wurf', size: 140, glow: 60 }],
+  ['Wühlwurm', { slot: 'spec', ammo: 1, iv: 0.5, rl: 9, dmg: 4, spd: 300, life: 2, g: 60, spread: 0, ex: 6, pet: 'wurm', form: 'pfeil', c1: '#ffd9c8', c2: '#ff6fc8', snd: 'wurf', size: 150, look: 'splitter' }],
+  ['Schleimbombe', { slot: 'spec', ammo: 2, iv: 0.5, rl: 8, dmg: 4, spd: 300, life: 2, g: 90, spread: 0, ex: 0, pet: 'schleim', form: 'kugel', c1: '#f0ffb0', c2: '#b6e34a', trail: 'blasen', look: 'farbe', snd: 'plasma', size: 180, glow: 130 }],
+  ['Sandsack', { slot: 'spec', ammo: 3, iv: 0.45, rl: 6, dmg: 6, spd: 320, life: 2, g: 80, spread: 0, ex: 0, pet: 'sand', form: 'kugel', c1: '#e8cf9a', c2: '#d99a3a', trail: 'rauch', look: 'splitter', snd: 'wurf', size: 160, glow: 20 }],
+  ['Wucherbohne', { slot: 'spec', ammo: 1, iv: 0.5, rl: 8, dmg: 4, spd: 300, life: 1.8, g: 80, spread: 0, ex: 0, pet: 'wucher', form: 'herz', c1: '#c8f0a0', c2: '#4fd58a', trail: 'licht', look: 'farbe', snd: 'wurf', size: 130 }]
 ];
-const preset = i => { const g = newGun(); Object.assign(g, PRESETS[i][1], { name: PRESETS[i][0] }); level100(g); return g; };
+const preset = i => { const g = newGun(); if (PRESETS[i][1].pet) setPet(g, PRESETS[i][1].pet); Object.assign(g, PRESETS[i][1], { name: PRESETS[i][0] }); level100(g); return g; };
 const GNAMES = [['Glut', 'Frost', 'Nacht', 'Funken', 'Donner', 'Sternen', 'Rost', 'Gift', 'Blitz', 'Schatten', 'Zucker', 'Kreisch', 'Mond', 'Dampf'], ['speier', 'nadel', 'peitsche', 'hammer', 'schleuder', 'beißer', 'regen', 'kreisel', 'wespe', 'faust', 'lanze', 'krach', 'spucker']];
 
 /* Zufällige Werte rund um eine Vorlage, danach auf Stärke 100 gebracht */
 function rollGun(g, slot) {
   const R = Math.random, l = PRESETS.map((p, i) => i).filter(i => !slot || PRESETS[i][1].slot === slot), p = preset(l[R() * l.length | 0]);
-  for (const k in GSL) if (!['size', 'glow', 'imp', 'pitch'].includes(k)) g[k] = p[k]; for (const k of ['slot', 'pat', 'stick', 'eff']) g[k] = p[k];
+  for (const k in GSL) if (!['size', 'glow', 'imp', 'pitch'].includes(k)) g[k] = p[k]; for (const k of ['slot', 'pat', 'stick', 'eff', 'pet']) g[k] = p[k];
   const j = (k, a, b) => { const s = GSL[k]; g[k] = clamp(Math.round(g[k] * (a + R() * (b - a)) / s[3]) * s[3], s[1], s[2]); }, add = (k, c, a, b) => { if (R() < c) g[k] = Math.round((a + R() * (b - a)) / GSL[k][3]) * GSL[k][3]; };
   for (const k of ['iv', 'dmg', 'sd', 'spd', 'life', 'ex', 'sr', 'acc']) j(k, 0.6, 1.5);
   g.iv = Math.max(g.iv, 0.08);
   if (R() < 0.3) { g.n = 1 + (R() * 6 | 0); g.pat = PATS[R() * 4 | 0][0]; g.spread = 8 + (R() * 38 | 0); }
   add('bounce', 0.22, 50, 95); add('home', 0.18, 1, 4); add('wave', 0.2, 15, 55); add('burst', 0.16, 3, 9); add('push', 0.2, -200, 320); add('kick', 0.15, 10, 80); add('dig', 0.1, 5, 12); add('g', 0.25, -60, 150); if (R() < 0.24) g.eff = EFFS[1 + (R() * 3 | 0)][0];
+  if (!g.pet && R() < (g.slot === 'spec' ? 0.22 : 0.1)) { const l = Object.keys(PETS); setPet(g, l[1 + (R() * (l.length - 1) | 0)]); if (g.slot === 'main') { g.pm = Math.min(g.pm, 4); g.pn = 1; g.pl = Math.min(g.pl, 8); } }
+  if (g.pet) { for (const k of ['pl', 'ph', 'pv', 'pr', 'pd', 'pt', 'pz']) j(k, 0.65, 1.5); const l = PETS[g.pet].lim; g.pn = clamp(g.pn + (R() * 3 | 0) - 1, 1, l[0]); g.pm = clamp(Math.max(g.pn, g.pm + (R() * 3 | 0) - 1), 1, l[1]); g.n = Math.min(g.n, 3); }
   if (g.g > 60 && !g.stick) g.spd = Math.max(g.spd, 340); g.wave = Math.min(g.wave, Math.round(1900 / g.spd) * 5); /* sonst pendelt es am Gegner vorbei */
   if (!g.stick) g.life = Math.max(g.life, Math.min(3, Math.ceil(3400 / g.spd) / 10)); /* soll den Gegner auch erreichen */
   if (g.pat === 'facher' && g.n % 2 === 0) g.n++; /* sonst geht die Mitte des Fächers leer aus */
@@ -107,9 +147,9 @@ function rollLook(g) {
 function level100(g) {
   const half = v => Math.round(v * 2) / 2;
   for (let i = 0; i < 30; i++) {
-    const p = gunPower(g); if (p > 95 && p < 105) return; const q = clamp(100 / p, 0.6, 1.6), d = g.dmg, s = g.sd;
-    g.dmg = clamp(half(g.dmg * q), g.sd ? 0 : 1, 40); g.sd = clamp(Math.round(g.sd * q), 0, 50);
-    if (g.dmg === d && g.sd === s) { if (i < 24 && (q > 1 ? d < 40 : d > 1) && Math.abs(p - 100) < 14) { g.dmg = d + (q > 1 ? 0.5 : -0.5); if (Math.abs(gunPower(g) - 100) > Math.abs(p - 100)) { g.dmg = d; return; } } else if (g.slot === 'main') g.iv = clamp(Math.round(g.iv / q * 100) / 100, Math.max(0.07, g.n / 40), 3); else g.rl = clamp(half(g.rl / q), 2, 20); }
+    const p = gunPower(g); if (p > 95 && p < 105) return; const q = clamp(100 / p, 0.6, 1.6), d = g.dmg, s = g.sd, e = g.pd; if (g.pet) g.pd = clamp(half(e * q), 0.5, 40);
+    g.dmg = clamp(half(g.dmg * q), g.sd || g.pet ? 0 : 1, 40); g.sd = clamp(Math.round(g.sd * q), 0, 50);
+    if (g.dmg === d && g.sd === s && g.pd === e) { if (i < 24 && (q > 1 ? d < 40 : d > 1) && Math.abs(p - 100) < 14) { g.dmg = d + (q > 1 ? 0.5 : -0.5); if (Math.abs(gunPower(g) - 100) > Math.abs(p - 100)) { g.dmg = d; return; } } else if (g.slot === 'main') g.iv = clamp(Math.round(g.iv / q * 100) / 100, Math.max(0.07, g.n / 40), 3); else g.rl = clamp(half(g.rl / q), 2, 20); }
   }
 }
 

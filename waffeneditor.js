@@ -14,7 +14,7 @@ class RangeWorld {
     c.putImageData(im, x0, y0);
   }
   solid(x, y) { x |= 0; y |= 0; return x < 0 || y < 0 || x >= this.w || y >= this.h ? 1 : this.m[y * this.w + x]; }
-  los() { return true; }
+  los(x, y, X, Y) { const n = Math.ceil(Math.hypot(X - x, Y - y) / 5); for (let i = 1; i < n; i++) if (this.solid(x + (X - x) * i / n, y + (Y - y) * i / n)) return false; return true; }
   edit(x, y, r, v) { let n = 0; for (let q = Math.max(0, Math.ceil(y - r)); q <= Math.min(this.h - 1, y + r); q++) for (let p = Math.max(0, Math.ceil(x - r)); p <= Math.min(this.w - 1, x + r); p++) if (this.m[q * this.w + p] !== v && (p - x) ** 2 + (q - y) ** 2 <= r * r) { this.m[q * this.w + p] = v; n++; } if (n) this.paint(x - r - 4, y - r - 4, x + r + 5, y + r + 5); return n; }
   carve(x, y, r) { return this.edit(x, y, r, 0); }
   fill(x, y, r) { return this.edit(x, y, r, 1); }
@@ -64,7 +64,7 @@ class GunRange {
     this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= DT) { this.step(); this.acc -= DT; }
     this.loud = Math.max(0, this.loud - dt); const snd = Sound.on, v = this.v, G = this.G; Sound.on = snd && this.loud > 0; v.t += dt; for (const e of G.fx) v.event(e, G); G.fx.length = 0; Sound.on = snd; v.stepParts(dt);
     const s = cv.width / this.W; c.setTransform(s, 0, 0, s, (Math.random() - 0.5) * v.shake * s * 0.5, (Math.random() - 0.5) * v.shake * s * 0.5); const g = c.createLinearGradient(0, 0, 0, this.H); g.addColorStop(0, '#120b18'); g.addColorStop(1, '#2d1a35'); c.fillStyle = g; c.fillRect(-9, -9, this.W + 18, this.H + 18); c.drawImage(this.world.cv, 0, 0);
-    const all = () => true; for (const p of G.shots) { c.save(); if (p.k.own) { drawTrail(v, c, p.k, p, dt); c.translate(p.x, p.y); c.rotate(p.a); drawGun(c, p.k, p, v.t); } else { c.translate(p.x, p.y); drawShot(c, p.k.as || p.kind, p, v.t, '#ff5a5a'); } c.restore(); }
+    const all = () => true; for (const p of G.shots) { c.save(); if (p.k.own) drawOwn(v, c, G, p, v.t, dt); else { c.translate(p.x, p.y); drawShot(c, p.k.as || p.kind, p, v.t, '#ff5a5a'); } c.restore(); }
     for (const q of [this.a, this.b]) { c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.drawImage(shipSprite(q.ship, COLORS[q.col]), -20, -20, 40, 40); c.restore(); if (q.stun > 0) { c.globalCompositeOperation = 'lighter'; dot(c, '#9fe0ff', q.x + (Math.random() - 0.5) * 20, q.y + (Math.random() - 0.5) * 20, 9); c.globalCompositeOperation = 'source-over'; } }
     /* Ladekreis um das Schiff, sobald die Waffe spürbar Pause macht */
     const sp = this.a.w[0], m = this.a.m, load = this.main ? (m.cd >= 0.25 ? clamp(this.a.cd / m.cd, 0, 1) : 0) : sp.n <= 0 ? clamp(sp.rl / sp.d.rl, 0, 1) : 0;
@@ -101,9 +101,9 @@ class GunEditor {
     const el = (tag, cls, txt, par = P) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.append(e); return e; };
     const btn = (txt, fn, cls = 'btn', par) => { const b = el('button', cls, txt, par); b.onclick = () => { this.on.click(); fn(); }; return b; };
     const change = f => { this.mark(); f(); this.panel(); this.changed(true); };
-    const key = k => {
-      const [n, a, b, st, u] = GSL[k], l = el('label', 'sl'); el('span', '', n, l); const o = el('output', '', '', l), i = el('input', '', null, l); i.type = 'range'; i.min = a; i.max = b; if (k === 'iv') i.min = Math.max(a, Math.ceil(s.n * 2.5) / 100); i.step = st; i.value = s[k]; let held = false, w = 0;
-      const say = () => { const v = +i.value; o.textContent = (['bounce', 'home', 'wave', 'drag', 'dig', 'sd', 'sr', 'ex', 'push', 'burst', 'kick', 'acc'].includes(k) && !v ? 'aus' : (k === 'iv' ? v.toFixed(2) : String(v)).replace('.', ',') + u) + ((k === 'dmg' || k === 'sd') && v && this.q < 1 ? ' → ' + String(Math.round(v * this.q * 10) / 10).replace('.', ',') : ''); }; say(); this.outs.push(say);
+    const key = (k, lab, top) => {
+      const [N, a, B, st, u] = GSL[k], n = typeof lab === 'string' ? lab : N, b = typeof lab === 'string' && top || B, l = el('label', 'sl'); el('span', '', n, l); const o = el('output', '', '', l), i = el('input', '', null, l); i.type = 'range'; i.min = a; i.max = b; if (k === 'iv') i.min = Math.max(a, Math.ceil(s.n * 2.5) / 100); i.step = st; i.value = s[k]; let held = false, w = 0;
+      const say = () => { const v = +i.value; o.textContent = (['bounce', 'home', 'wave', 'drag', 'dig', 'sd', 'sr', 'ex', 'push', 'burst', 'kick', 'acc'].includes(k) && !v ? 'aus' : (k === 'iv' || k === 'pt' ? v.toFixed(2) : String(v)).replace('.', ',') + u) + ((k === 'dmg' || k === 'sd' || k === 'pd') && v && this.q < 1 ? ' → ' + String(Math.round(v * this.q * 10) / 10).replace('.', ',') : ''); }; say(); this.outs.push(say);
       i.oninput = () => { if (!held) { this.mark(); held = true; } s[k] = +i.value; say(); if (!w) w = setTimeout(() => { w = 0; this.changed(k === 'pitch'); }, 90); }; i.onchange = () => { held = false; if (k === 'n') this.panel(); };
     };
     const seg = (name, list, k) => { const d = el('div'); el('div', 'lab', name, d); const g = el('div', 'seg', null, d); for (const [v, t] of list) btn(t, () => change(() => { s[k] = v; }), '', g).setAttribute('aria-pressed', s[k] === v); };
@@ -115,13 +115,17 @@ class GunEditor {
       const two = el('div', 'two'); btn('Alles zufällig', () => change(() => { const n = s.name; rollGun(s, s.slot); if (this.named) s.name = n; this.$('g-name').value = s.name; }), 'btn hot', two); btn('Auf Stärke 100', () => change(() => { Object.assign(s, fixGun(s)); level100(s); }), 'btn', two);
       seg('Platz', [['main', 'Hauptwaffe'], ['spec', 'Spezialwaffe']], 'slot');
       const d = el('div'); el('div', 'lab', 'Vorlage laden', d); const g = el('div', 'seg', null, d); PRESETS.forEach((p, i) => { if (p[1].slot === s.slot) btn(p[0], () => change(() => { const { id, name } = s; Object.assign(s, preset(i), { id, name }); }), '', g); });
-      ['iv', ...(s.slot === 'spec' ? ['ammo', 'rl'] : []), 'n'].forEach(key); if (s.n > 1) seg('Anordnung', PATS, 'pat'); if (!(s.n > 1 && s.pat === 'neben') && !(s.n < 2 && s.pat === 'facher')) key('spread'); key('spd'); key('kick');
+      ['iv', ...(s.slot === 'spec' ? ['ammo', 'rl'] : []), 'n'].forEach(k => key(k)); if (s.n > 1) seg('Anordnung', PATS, 'pat'); if (!(s.n > 1 && s.pat === 'neben') && !(s.n < 2 && s.pat === 'facher')) key('spread'); key('spd'); key('kick');
     } else if (this.tab === 1) {
       seg('Verhalten', [[0, 'Fliegt'], [1, 'Klebt und lauert (Mine)']], 'stick'); if (s.stick) key('prox'); for (const k of ['g', ...(s.stick ? [] : ['life']), 'acc', ...(s.stick ? [] : ['bounce']), 'home', 'wave', 'drag', ...(s.stick ? [] : ['dig'])]) key(k);
     } else if (this.tab === 2) {
       const m = el('div'); el('div', 'lab', 'Zu starke Waffen', m); const mg = el('div', 'seg', null, m); for (const [v, t] of [[1, 'Ausgeglichen'], [0, 'Ohne Grenzen']]) btn(t, () => { this.on.setFair(v); this.changed(true); this.panel(); }, '', mg).setAttribute('aria-pressed', this.on.fair() === v);
-      if (!s.stick) key('dmg'); ['sd', 'sr', 'ex', 'push'].forEach(key); if (this.q < 1) el('p', 'dim', 'Nach dem Pfeil steht der Schaden, der im Ausgleich gilt.'); el('p', 'dim', 'Druckwelle unter null zieht Schiffe an.'); key('burst'); seg('Effekt beim Treffer', EFFS, 'eff'); }
-    else {
+      if (!s.stick) key('dmg'); ['sd', 'sr', 'ex', 'push'].forEach(k => key(k)); if (this.q < 1) el('p', 'dim', 'Nach dem Pfeil steht der Schaden, der im Ausgleich gilt.'); el('p', 'dim', 'Druckwelle unter null zieht Schiffe an.'); key('burst'); seg('Effekt beim Treffer', EFFS, 'eff'); }
+    else if (this.tab === 3) {
+      const d = el('div'); el('div', 'lab', 'Das bleibt nach dem Treffer zurück', d); const g = el('div', 'seg', null, d); for (const id in PETS) btn(PETS[id].name, () => change(() => setPet(s, id)), '', g).setAttribute('aria-pressed', s.pet === id);
+      const P = PETS[s.pet]; el('p', 'dim', P.info || 'Such dir etwas aus: Es lebt nach dem Einschlag weiter, läuft, fließt, wächst oder schießt.');
+      if (s.pet) { for (const k of P.keys) key(k, (P.lab || {})[k] || GSL[k][0], k === 'pn' ? P.lim[0] : k === 'pm' ? P.lim[1] : 0); el('p', 'dim', 'Die Farben kommen aus dem Reiter „Aussehen“.' + (P.keys.includes('ph') ? ' Gegner können es abschießen.' : '')); }
+    } else {
       btn('Zufälliges Aussehen', () => change(() => rollLook(s)), 'btn hot'); seg('Form', FORMS, 'form'); color('Farbe', 'c1'); color('Leuchtfarbe', 'c2'); key('size'); key('glow'); seg('Spur', TRAILS, 'trail'); seg('Einschlag', IMPS, 'look'); key('imp'); seg('Klang', SNDS, 'snd'); key('pitch');
     }
     P.scrollTop = top;

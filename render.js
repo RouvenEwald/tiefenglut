@@ -70,12 +70,12 @@ function drawShot(c, kind, h, t, col) {
     case 'loch': {
       const o = h.t > (h.k ? h.k.open : 0);
       if (!o) { add(() => dot(c, '#9a5bff', 0, 0, 12)); circ(5, '#1a0b2c'); break; }
-      const s = Math.min(1, (h.t - h.k.open) * 3) * Math.min(1, (h.life - h.t) * 4), R = 20 + (h.t - h.k.open) * 4;
+      const s = Math.min(1, (h.t - h.k.open) * 3) * clamp((h.life - h.t) * 4, 0, 1), R = 20 + (h.t - h.k.open) * 4;
       add(() => dot(c, '#8a4bff', 0, 0, R * 3.4 * s)); c.lineWidth = 1.6;
       for (let i = 0; i < 7; i++) { c.strokeStyle = i % 2 ? '#d9b8ff' : '#8f5bff'; c.beginPath(); const a = -t * 6 + i * 0.9, q = R * (0.9 + i * 0.13) * s; c.arc(0, 0, q, a, a + 1.5); c.stroke(); }
       circ(R * 0.75 * s, '#07020f'); break;
     }
-    case 'feuer': add(() => { const f = Math.min(1, (h.life - h.t) * 1.6), q = Math.sin(t * 17 + (h.ph || 0)) * 1.6; dot(c, '#ff4a1c', 0, 0, (13 + q) * f); dot(c, '#ffb63a', 0, 0, (7 - q * 0.6) * f); }); break;
+    case 'feuer': add(() => { const f = clamp((h.life - h.t) * 1.6, 0, 1), q = Math.sin(t * 17 + (h.ph || 0)) * 1.6; dot(c, '#ff4a1c', 0, 0, (13 + q) * f); dot(c, '#ffb63a', 0, 0, (7 - q * 0.6) * f); }); break;
     case 'erde': circ(6, '#6b4a30'); circ(4, '#93683f', -1.3, -1.4); circ(1.4, '#4b3220', 2.4, 2); break;
     case 'drohne': box(-4.5, -2.6, 9, 5.2, '#5f5870'); box(-4.5, 0.6, 9, 2, '#3f394c'); circ(2, col, 2.6); c.strokeStyle = 'rgba(220,230,255,.75)'; c.lineWidth = 1.2; c.beginPath(); c.ellipse(-3, -5, 5.4 * Math.abs(Math.sin(t * 26)) + 0.8, 1.2, 0, 0, 7); c.moveTo(9, -5); c.ellipse(3.6, -5, 5.4 * Math.abs(Math.cos(t * 26)) + 0.8, 1.2, 0, 0, 7); c.stroke(); break;
     case 'blitz': add(() => dot(c, '#7fd0ff', 0, 0, 12)); c.fillStyle = '#eaf8ff'; c.beginPath(); c.moveTo(3, -9); c.lineTo(-5, 1); c.lineTo(-0.6, 1); c.lineTo(-3, 9); c.lineTo(5.4, -1.8); c.lineTo(0.8, -1.8); c.closePath(); c.fill(); break;
@@ -138,7 +138,7 @@ class View {
       }
       case 'S': {
         const n = near(e[5], e[6]), k = e[2]; if (!n) break;
-        const u = G.kinds[k]; if (u) { if (!u.small) { this.add(0, e[5], e[6], 0, 0, 0.08, 6 + u.own.size * 0.06 + u.own.glow * 0.05, u.own.c2); Sound.play(u.own.snd, n * 0.6, u.own.pitch / 100); } break; }
+        const u = G.kinds[k]; if (u) { if (u.quiet) { if (u.pew) Sound.play('mg', n * 0.4, u.own.pitch / 100); break; } if (!u.small) { this.add(0, e[5], e[6], 0, 0, 0.08, 6 + u.own.size * 0.06 + u.own.glow * 0.05, u.own.c2); Sound.play(u.own.snd, n * 0.6, u.own.pitch / 100); } break; }
         if (k !== 'bombe') this.add(0, e[5], e[6], 0, 0, 0.07, k === 'feuer' ? 6 : 12, '#ffd08a');
         Sound.play({ kugel: 'mg', laser: 'laser', schrot: 'schrot', plasma: 'plasma', turmkugel: 'mg', rakete: 'rakete', sucher: 'rakete', feuer: 'feuer', bohrer: 'rakete', loch: 'loch', bombe: '' }[k] ?? 'wurf', n * (k === 'schrot' ? 0.4 : 0.7)); break;
       }
@@ -208,7 +208,7 @@ class View {
     for (const p of w.pads) if (vis(p.x, p.y, 60)) this.pad(p, t);
     for (const k of G.crates) if (vis(k.x, k.y)) this.crate(k, t);
     for (const h of G.shots) if (vis(h.x, h.y, 90) && !(h.hold > 0.05)) {
-      if (h.k.own) { drawTrail(this, c, h.k, h, dt); c.save(); c.translate(h.x, h.y); c.rotate(h.a); drawGun(c, h.k, h, t); c.restore(); continue; }
+      if (h.k.own) { drawOwn(this, c, G, h, t, dt); continue; }
       const o = G.ship(h.o), kd = h.k.as || h.kind; c.save(); c.translate(h.x, h.y); if (!['granate', 'splitter', 'erde', 'drohne', 'feuer', 'loch'].includes(kd)) c.rotate(h.a); else if (kd === 'granate' || kd === 'splitter' || kd === 'erde') c.rotate(h.t * 7);
       drawShot(c, kd, h, t, o ? COLORS[o.col] : '#ff5a5a'); c.restore();
       if (Math.random() < dt * 40) { if (h.kind === 'rakete' || h.kind === 'bohrer') this.add(1, h.x - Math.cos(h.a) * 9, h.y - Math.sin(h.a) * 9, 0, -8, 0.7, 7, ''); else if (h.kind === 'sucher') this.add(0, h.x, h.y, 0, 0, 0.35, 5, '#9a5bff'); }
@@ -282,6 +282,7 @@ class View {
     if (s.shield > 0) { c.strokeStyle = 'rgba(108,199,255,.8)'; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, s.r + 8 + Math.sin(t * 9), 0, 7); c.stroke(); dot(c, '#3f8fd0', x, y, s.r + 14); }
     if (s.dd > 0) dot(c, '#ff5b8a', x, y, 26 + Math.sin(t * 12) * 4);
     if (s.stun > 0) for (let i = 0; i < 2; i++) dot(c, '#9fe0ff', x + (Math.random() - 0.5) * 24, y + (Math.random() - 0.5) * 24, 7);
+    if (s.goo > 0) { c.globalCompositeOperation = 'source-over'; c.fillStyle = s.gooC || '#7be04a'; c.globalAlpha = 0.75; for (let i = 0; i < 5; i++) { const a = i * 1.9 + s.id, d = s.r * (0.3 + i % 3 * 0.28); c.beginPath(); c.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7 + 1, 3.4, 3 + 1.5 * Math.sin(t * 5 + i), 0, 0, 7); c.fill(); } c.globalAlpha = 1; c.globalCompositeOperation = 'lighter'; if (Math.random() < dt * 9) this.add(2, x + (Math.random() - 0.5) * 14, y + 8, 0, 20, 0.7, 2.4, s.gooC || '#7be04a', 160); }
     if (s.heal && Math.random() < dt * 14) this.add(0, x + (Math.random() - 0.5) * 24, y + 8, 0, -40, 0.6, 4, '#7be38c');
     c.globalCompositeOperation = 'source-over';
     const hf = s.hp / s.max;

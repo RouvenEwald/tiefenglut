@@ -13,7 +13,7 @@ const STEER = [
   { id: 'gyro', name: 'Gyro', info: 'Handy neigen lenkt, der linke Daumen gibt Schub',
     rev: 'Obere Hälfte des Schubknopfs fliegt vorwärts, untere Hälfte rückwärts.' }
 ];
-const OPT0 = { mode: 'ring', size: 62, follow: true, dead: 12, alpha: 90, ring: 75, up: 35, zone: 30, turn: 100, curve: 1.6, tilt: 22, gy: 'dreht', flip: false, rev: false, rt: 0.25 };
+const OPT0 = { mode: 'ring', size: 62, follow: true, dead: 12, alpha: 90, ring: 75, up: 35, zone: 30, turn: 100, curve: 1.6, tilt: 22, gy: 'dreht', flip: false, rev: true, rt: 0.25, v: 2 };
 /* Regler: Schlüssel, Text, min, max, Schritt, Einheit, für welche Arten */
 const SLIDERS = [
   ['size', 'Ringgröße', 40, 110, 1, ' px'],
@@ -30,7 +30,7 @@ const SLIDERS = [
 function fixOpt(o) {
   const r = { ...OPT0 }; if (!o || typeof o !== 'object') return r;
   if (STEER.some(s => s.id === o.mode)) r.mode = o.mode;
-  if (typeof o.follow === 'boolean') r.follow = o.follow; if (typeof o.flip === 'boolean') r.flip = o.flip; if (typeof o.rev === 'boolean') r.rev = o.rev; if (o.gy === 'zeigt') r.gy = 'zeigt';
+  if (typeof o.follow === 'boolean') r.follow = o.follow; if (typeof o.flip === 'boolean') r.flip = o.flip; if (typeof o.rev === 'boolean' && o.v >= 2) r.rev = o.rev; /* vor Version 2 stand hier nur die alte Vorgabe „aus“ */ if (o.gy === 'zeigt') r.gy = 'zeigt';
   for (const [k, , a, b] of SLIDERS) if (Number.isFinite(o[k])) r[k] = clamp(o[k], a, b);
   return r;
 }

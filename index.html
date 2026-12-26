@@ -175,7 +175,7 @@ p{margin:0}
     <dt>Fels</dt><dd>Lässt sich wegschießen. Harte Aufpraller kosten Hülle.</dd>
     <dt>Plattform</dt><dd>Sanft landen und stehen bleiben repariert dein Schiff. Grüne Funken zeigen es an.</dd>
     <dt>Kisten</dt><dd>Bringen Reparatur, Munition, Schild oder Doppelschaden.</dd>
-    <dt>Editor</dt><dd>Baue eigene Waffen und Welten mit Reglern, Zufall oder dem Finger. Welten gibt es von klein bis gigantisch. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
+    <dt>Editor</dt><dd>Baue eigene Waffen und Welten mit Reglern, Zufall oder dem Finger. Im Reiter „Wesen“ lässt eine Waffe Geschütztürme, Glibber, Würmer und anderes zurück, das von selbst weitermacht. Welten gibt es von klein bis gigantisch. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
     <dt>Vollbild</dt><dd>In Safari auf Teilen tippen und „Zum Home-Bildschirm“ wählen. Von dort startet das Spiel ohne Adressleiste. Quer spielt es sich am besten.</dd>
   </dl></div>
 </section>
@@ -243,7 +243,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
 #w-name,#g-name{flex:1;height:44px;border-radius:6px;border:2px solid var(--line);background:#1d1420;padding:0 12px;font-weight:700;user-select:text;-webkit-user-select:text}
 #w-test,#g-test{min-height:44px;padding:0 16px}
 #w-state{font-size:14px;color:var(--dim)}#w-state.w{color:var(--gold)}
-.edtabs{grid-template-columns:1fr 1fr}#w-tabs,#g-tabs{grid-template-columns:repeat(4,1fr)}
+.edtabs{grid-template-columns:1fr 1fr}#w-tabs{grid-template-columns:repeat(4,1fr)}#g-tabs{grid-template-columns:repeat(5,auto)}#g-tabs button{padding:0 2px;font-size:15px}
 #w-tabs,#g-tabs,.edtabs{display:grid;background:var(--panel);border-radius:8px;padding:4px;gap:4px}
 #w-tabs button,#g-tabs button,.edtabs button{min-height:40px;border-radius:5px;font-weight:700;color:var(--dim)}#w-tabs button[aria-selected=true],#g-tabs button[aria-selected=true],.edtabs button[aria-selected=true]{background:var(--ink);color:#1d1420}
 #w-panel,#g-panel{display:grid;gap:12px;align-content:start;padding-bottom:6px}
@@ -300,23 +300,24 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
   <div class="top"><button class="back" id="g-back" aria-label="Speichern und zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><input id="g-name" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Name der Waffe"><button class="back" id="g-undo" aria-label="Rückgängig"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M7 3 3 7l4 4M3 7h8a5 5 0 0 1 0 10H7"/></svg></button><button class="btn hot" id="g-test">Testen</button></div>
   <div id="g-box"><canvas id="g-cv" aria-label="Schießstand"></canvas></div>
   <div id="g-meter"><div id="g-bar"></div><p id="g-state"></p></div>
-  <div id="g-tabs" role="tablist"><button role="tab">Feuer</button><button role="tab">Flug</button><button role="tab">Wirkung</button><button role="tab">Aussehen</button></div>
+  <div id="g-tabs" role="tablist"><button role="tab">Feuer</button><button role="tab">Flug</button><button role="tab">Wirkung</button><button role="tab">Wesen</button><button role="tab">Aussehen</button></div>
   <div class="scroll" id="g-panel"></div>
 </section>
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=10"></script>
-<script src="welt.js?v=10"></script>
-<script src="waffen.js?v=10"></script>
-<script src="world.js?v=10"></script>
-<script src="sim.js?v=10"></script>
-<script src="audio.js?v=10"></script>
-<script src="render.js?v=10"></script>
-<script src="controls.js?v=10"></script>
-<script src="editor.js?v=10"></script>
-<script src="waffeneditor.js?v=10"></script>
-<script src="net.js?v=10"></script>
-<script src="main.js?v=10"></script>
+<script src="data.js?v=11"></script>
+<script src="welt.js?v=11"></script>
+<script src="waffen.js?v=11"></script>
+<script src="world.js?v=11"></script>
+<script src="sim.js?v=11"></script>
+<script src="wesen.js?v=11"></script>
+<script src="audio.js?v=11"></script>
+<script src="render.js?v=11"></script>
+<script src="controls.js?v=11"></script>
+<script src="editor.js?v=11"></script>
+<script src="waffeneditor.js?v=11"></script>
+<script src="net.js?v=11"></script>
+<script src="main.js?v=11"></script>
 </body>
 </html>

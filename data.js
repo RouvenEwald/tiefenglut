@@ -2,7 +2,7 @@
 /* Tiefenglut – Spieldaten: Schiffe, Waffen, Level.
    Hier drehst du am Balancing. Einheiten: Weltpunkte und Sekunden. */
 
-const VERSION = 7;
+const VERSION = 8;
 const RUECK = 0.6; /* Kraft des Rückwärtsschubs im Vergleich zum Vorwärtsschub */
 
 const SHIPS = [

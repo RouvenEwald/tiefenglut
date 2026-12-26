@@ -66,7 +66,7 @@ class Game {
       }
       case 'S': { /* Schuss */
         const k = this.kinds[e[2]] || SHOTS[e[2]]; if (!k) break;
-        this.shots.push({ id: e[1], k, kind: e[2], o: e[3], team: e[4], x: e[5], y: e[6], vx: e[7], vy: e[8], a: Math.atan2(e[8], e[7]), t: 0, life: e[9] || k.life, stuck: false, hp: k.hp || 0, cd: 0, ph: e[1] * 1.7 });
+        this.shots.push({ id: e[1], k, kind: e[2], o: e[3], team: e[4], x: e[5], y: e[6], vx: e[7], vy: e[8], a: Math.atan2(e[8], e[7]), t: e[10] || 0, life: e[9] || k.life, stuck: false, hp: k.hp || 0, cd: 0, ph: e[1] * 1.7 });
         break;
       }
       case 'X': { /* Explosion: x, y, Krater, Stil, Schuss */
@@ -78,6 +78,7 @@ class Game {
       case 'D': this.world.fill(e[1], e[2], e[3]); break;
       case 'I': { const s = this.ship(e[1]); if (s && (this.host ? !s.remote : s.id === this.me)) { s.vx += e[2]; s.vy += e[3]; } break; }
       case 'Z': { const s = this.ship(e[1]); if (s) s.stun = e[2]; break; }
+      case 'J': { const s = this.ship(e[1]); if (s) { s.goo = e[2]; s.gooC = e[3]; } break; } /* Schleim bremst */
       case 'K': { const s = this.ship(e[1]); if (s) { s.alive = false; s.wait = e[4]; s.th = s.rv = false; } break; }
       case 'G': this.crates.push({ id: e[1], ty: e[2], x: e[3], y: e[4], t: 0 }); break;
       case 'g': this.crates = this.crates.filter(c => c.id !== e[1]); break;
@@ -130,13 +131,13 @@ class Game {
     s.th = !!inp.th && !s.stun; s.rv = s.th && !!inp.rv;
     const wet = lv.liquid === 'wasser' && s.y > w.liquidY;
     let ax = 0, ay = GRAV * lv.g * t.grav * (wet ? -0.25 : 1);
-    if (s.th) { const f = s.rv ? -t.thrust * RUECK : t.thrust; ax += Math.cos(s.a) * f; ay += Math.sin(s.a) * f; }
+    if (s.th) { const f = (s.rv ? -t.thrust * RUECK : t.thrust) * (s.goo > 0 ? 0.6 : 1); ax += Math.cos(s.a) * f; ay += Math.sin(s.a) * f; }
     for (const h of this.shots) if (h.kind === 'loch' && h.t > h.k.open && !(h.team === s.team)) {
       const dx = h.x - s.x, dy = h.y - s.y, d = Math.hypot(dx, dy) || 1;
       if (d < h.k.pull) { const f = 340 * (1 - d / h.k.pull) + 60; ax += dx / d * f; ay += dy / d * f; }
     }
     s.vx += ax * DT; s.vy += ay * DT;
-    const dr = 1 - (wet ? 2.1 : 0.62) * DT; s.vx *= dr; s.vy *= dr;
+    const dr = 1 - (wet ? 2.1 : s.goo > 0 ? 1.7 : 0.62) * DT; s.vx *= dr; s.vy *= dr;
     const v = Math.hypot(s.vx, s.vy), vm = 330; if (v > vm) { s.vx *= vm / v; s.vy *= vm / v; }
     if (lv.liquid === 'lava' && s.y > w.liquidY - 4) s.vy -= 420 * DT;
     const n = v > 150 ? 2 : 1;
@@ -224,12 +225,13 @@ class Game {
   }
 
   nm(h) { return h.k.name || NAMES[h.kind]; }
-  pop(h, x = h.x, y = h.y) { if (h.k.own) this.impact(h, x, y); else this.boom(h.x, h.y, h.k, h.o, h.team, h.id, NAMES[h.kind]); }
+  pop(h, x = h.x, y = h.y) { if (h.k.pet) this.petEnd(h, true); else if (h.k.own) this.impact(h, x, y); else this.boom(h.x, h.y, h.k, h.o, h.team, h.id, NAMES[h.kind]); }
 
   /* Einschlag einer eigenen Waffe: Explosion, dann Erde, Lähmung, Flammen, Splitter */
   impact(h, x, y) {
     const k = h.k, R = Math.random; this.boom(h.x, h.y, k, h.o, h.team, h.id, k.name);
     if (k.dirt) this.emit(['D', rnd(x), rnd(y), k.dirt]);
+    if (k.nest) this.hatch(h, x, y);
     if (k.eff === 'blitz') for (const s of this.ships) if (s.alive && s.team !== h.team && s.inv <= 0 && this.t > (s.stunOk || 0) && Math.hypot(s.x - h.x, s.y - h.y) < k.sr + s.r) { s.stunOk = this.t + 2.2; this.emit(['Z', s.id, 0.5]); }
     const room = kind => 80 - this.shots.reduce((a, q) => a + (q.o === h.o && q.kind === kind ? 1 : 0), 0);
     if (k.eff === 'brand') for (let i = Math.min(3, room(h.kind + '^') - 44); i > 0; i--) this.shoot(h.kind + '^', h, x, y, (R() - 0.5) * 150, -R() * 110, 1.4 + R());
@@ -278,6 +280,9 @@ class Game {
           const d = Math.hypot(o.x - s.x, o.y - s.y); if (d > 430) continue;
           const tt = d / m.spd, q = Math.atan2(o.y + o.vy * tt - s.y, o.x + o.vx * tt - s.x), df = angDiff(q, s.a);
           if (Math.abs(df) < bd && this.world.los(s.x, s.y, o.x, o.y)) { bd = Math.abs(df); a = s.a + df * 0.85; }
+        }
+        if (bd === 0.2) for (const o of this.shots) if (o.k.pet && o.hp > 0 && o.team !== s.team) { /* sonst auf Wesen und Türme */
+          const d = Math.hypot(o.x - s.x, o.y - s.y), df = d < 300 ? angDiff(Math.atan2(o.y - s.y, o.x - s.x), s.a) : 9; if (Math.abs(df) < bd && this.world.los(s.x, s.y, o.x + (o.nx || 0) * 4, o.y + (o.ny || 0) * 4)) { bd = Math.abs(df); a = s.a + df * 0.9; }
         }
       }
       if (m.own) this.volley(s, m, a); else for (let i = 0; i < m.n; i++) {
@@ -329,7 +334,7 @@ class Game {
     const w = this.world, auth = this.host;
     for (const h of [...this.shots]) {
       if (h.dead) continue;
-      const k = h.k; h.t += DT;
+      const k = h.k; h.t += DT; if (k.pet) { this.petStep(h); continue; }
       if (h.hold) { h.hold += DT; if (h.hold > 1.5) this.drop(h.id); continue; }
       if (h.t > h.life) {
         if (!auth) { h.hold = 0.01; continue; }
@@ -388,7 +393,7 @@ class Game {
           else { if (k.dmg && s.alive && s.inv <= 0) this.emit(['I', s.id, rnd(h.vx * k.dmg * 0.006), rnd(h.vy * k.dmg * 0.006)]); this.pop(h); }
           break;
         }
-        if (!gone && !k.burn) for (const o of this.shots) if (o.hp > 0 && o.team !== h.team && Math.abs(o.x - h.x) < 9 && Math.abs(o.y - h.y) < 9) {
+        if (!gone && !k.burn) for (const o of this.shots) if (o.hp > 0 && o.team !== h.team && Math.abs(o.x - h.x) < Math.max(9, o.k.r + 3) && Math.abs(o.y - h.y) < Math.max(9, o.k.r + 3)) {
           this.hitThing(o, k.dmg, h.o); this.pop(h); gone = true; break;
         }
       }
@@ -495,7 +500,7 @@ class Game {
     const w = this.world, lv = this.lv;
     for (const s of this.ships) {
       if (!s.alive) { s.wait = Math.max(0, s.wait - DT); continue; }
-      s.inv = Math.max(0, s.inv - DT); s.reveal = Math.max(0, s.reveal - DT); s.dd = Math.max(0, s.dd - DT);
+      s.inv = Math.max(0, s.inv - DT); s.reveal = Math.max(0, s.reveal - DT); s.dd = Math.max(0, s.dd - DT); s.goo = Math.max(0, (s.goo || 0) - DT);
       const mine = s.id === this.me && !s.bot;
       let f = 0;
       if (mine) { if (this.over) this.input = { aim: null, turn: 0, th: false, f: 0 }; this.move(s, this.input); f = this.input.f; }
@@ -561,11 +566,12 @@ class Game {
 
   /* ---------- Übertragung ---------- */
   snapshot(ack) {
+    this.snaps = (this.snaps || 0) + 1; /* Wesen nur in jeder zweiten oder dritten Meldung */
     if (ack > this.outBase) { this.out.splice(0, Math.min(this.out.length, ack - this.outBase)); this.outBase = ack; }
     return {
       k: 's', t: rnd(this.t, 100), w: rnd(Math.max(0, this.wait), 100), b: this.outBase, e: this.out.slice(0, 70), l: this.lives, wt: rnd(this.waveT),
       s: this.ships.map(s => [s.id, rnd(s.x), rnd(s.y), rnd(s.vx), rnd(s.vy), rnd(s.a, 100), rnd(s.hp), (s.alive ? 1 : 0) | (s.th ? 2 : 0) | (s.heal ? 4 : 0) | (s.reveal > 0 ? 8 : 0) | (s.rv ? 16 : 0), rnd(s.shield), rnd(s.dd), s.kills, s.deaths, s.w[0].n, rnd(s.w[0].rl), s.w[1].n, rnd(s.w[1].rl), rnd(s.wait), rnd(s.inv), s.life]),
-      o: this.shots.filter(h => h.k.sync).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
+      o: this.shots.filter(h => h.k.sync && (!h.k.pet || (h.id + this.snaps) % (h.k.slow ? 3 : 2) === 0)).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
     };
   }
 
@@ -590,6 +596,9 @@ class Game {
     }
     for (const q of m.o) {
       const h = this.shots.find(x => x.id === q[0]); if (!h) continue;
+      if (h.k.pet) { /* Wesen sanft nachführen */
+        const far = Math.hypot(h.x - q[1], h.y - q[2]) > 40 ? 1 : 0.6; h.x += (q[1] - h.x) * far; h.y += (q[2] - h.y) * far; h.vx = q[3]; h.vy = q[4]; h.a = q[5]; h.stuck = !!q[6]; h.g = q[7]; h.t = q[8]; if (h.stuck) { h.nx = Math.cos(q[5]); h.ny = Math.sin(q[5]); } continue;
+      }
       h.x = q[1]; h.y = q[2]; h.vx = q[3]; h.vy = q[4]; if (!h.k.stick) h.a = q[5]; else if (q[6]) h.a = q[5]; h.t = q[8];
       if (q[6]) { h.stuck = true; h.nx = Math.cos(q[5]); h.ny = Math.sin(q[5]); } h.g = q[7]; h.hold = 0;
     }
@@ -617,7 +626,7 @@ class Game {
     }
     if (this.wave) this.out.push(['W', this.wave]);
     this.out.push(...this.carves);
-    for (const h of this.shots) this.out.push(['S', h.id, h.kind, h.o, h.team, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), Math.max(0.1, h.life - h.t)]);
+    for (const h of this.shots) this.out.push(['S', h.id, h.kind, h.o, h.team, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), h.life, rnd(h.t, 100)]);
     for (const c of this.crates) this.out.push(['G', c.id, c.ty, c.x, c.y]);
     if (this.over) this.out.push(['E', this.over.team]);
   }
