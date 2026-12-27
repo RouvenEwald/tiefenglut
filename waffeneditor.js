@@ -102,7 +102,7 @@ class GunEditor {
     const btn = (txt, fn, cls = 'btn', par) => { const b = el('button', cls, txt, par); b.onclick = () => { this.on.click(); fn(); }; return b; };
     const change = f => { this.mark(); f(); this.panel(); this.changed(true); };
     const key = (k, lab, top) => {
-      const [N, a, B, st, u] = GSL[k], n = typeof lab === 'string' ? lab : N, b = typeof lab === 'string' && top || B, l = el('label', 'sl'); el('span', '', n, l); const o = el('output', '', '', l), i = el('input', '', null, l); i.type = 'range'; i.min = a; i.max = b; if (k === 'iv') i.min = Math.max(a, Math.ceil(s.n * 2.5) / 100); i.step = st; i.value = s[k]; let held = false, w = 0;
+      const [N, a, B, st, u] = GSL[k], n = typeof lab === 'string' ? lab : N, b = typeof lab === 'string' && top || B, l = el('label', 'sl'); el('span', '', n, l); const o = el('output', '', '', l), i = el('input', '', null, l); i.type = 'range'; i.min = a; i.max = b; if (k === 'iv') i.min = Math.max(a, Math.ceil(s.n * 1.25) / 100); i.step = st; i.value = s[k]; let held = false, w = 0;
       const say = () => { const v = +i.value; o.textContent = (['bounce', 'home', 'wave', 'drag', 'dig', 'sd', 'sr', 'ex', 'push', 'burst', 'kick', 'acc'].includes(k) && !v ? 'aus' : (k === 'iv' || k === 'pt' ? v.toFixed(2) : String(v)).replace('.', ',') + u) + ((k === 'dmg' || k === 'sd' || k === 'pd') && v && this.q < 1 ? ' → ' + String(Math.round(v * this.q * 10) / 10).replace('.', ',') : ''); }; say(); this.outs.push(say);
       i.oninput = () => { if (!held) { this.mark(); held = true; } s[k] = +i.value; say(); if (!w) w = setTimeout(() => { w = 0; this.changed(k === 'pitch'); }, 90); }; i.onchange = () => { held = false; if (k === 'n') this.panel(); };
     };

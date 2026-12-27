@@ -346,8 +346,9 @@
   function loop(now) {
     requestAnimationFrame(loop); const dt = clamp((now - lastT) / 1000 || 0, 0, 0.1); lastT = now;
     if (!$('einst').hidden) { if ($('edit').hidden) tryout.tick(dt, view.big); if (attract || paused) return; }
+    if (state === 'waffe') { gunEd.tick(dt); return; } /* Schießstand läuft auch ohne Spiel im Hintergrund */
     if (!G || !G.world.canvas) { if (state !== 'play') { view.c.setTransform(1, 0, 0, 1, 0, 0); view.c.fillStyle = '#1d1420'; view.c.fillRect(0, 0, view.cv.width, view.cv.height); } return; }
-    if (state === 'setup' || state === 'welten' || state === 'welt' || state === 'waffen') return; if (state === 'waffe') { gunEd.tick(dt); return; } /* Menü deckt alles ab */
+    if (state === 'setup' || state === 'welten' || state === 'welt' || state === 'waffen') return; /* Menü deckt alles ab */
     const run = attract || (!paused && !waiting);
     if (run) {
       if (!attract && G.wait > 0) Gyro.zero(); /* so wie du es beim Start hältst, ist geradeaus */

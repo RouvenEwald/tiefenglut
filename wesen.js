@@ -6,11 +6,11 @@
 Object.assign(Game.prototype, {
   /* Aussetzen am Einschlag. Ist die Höchstzahl erreicht, weicht das älteste, aber nur wenn es schon etwas getan hat */
   hatch(h, x, y) {
-    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k) return; const mine = this.shots.filter(q => q.kind === kind && q.o === h.o); let free = k.cap - mine.length;
+    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, LIVEPETS - (this.pets && this.pets[h.o] || 0)); const mine = free < k.litter ? this.shots.filter(q => q.kind === kind && q.o === h.o) : [];
     for (let i = 0; i < k.litter; i++) {
       if (free > 0) free--; else { const q = k.pet === 'sand' ? null : mine.shift();
         /* zu viele Körner unterwegs: Der Rest liegt sofort als Haufen da, damit jeder Treffer Sand hinterlässt */
-        if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(24, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); return; }
+        if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(40, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); return; }
         if (!q || q.t < 1.5) return; this.emit(['R', q.id]); }
       const drop = k.pet === 'schleim' || k.pet === 'sand', still = k.pet === 'turm' && !i, a = R() * 6.283, v = still ? 0 : (drop ? 30 + R() * 110 : 40 + R() * 80);
       this.shoot(kind, h, x + (drop ? (R() - 0.5) * 10 : 0), y + (drop ? (R() - 0.5) * 10 : 0), Math.cos(a) * v, Math.sin(a) * v - (drop ? 30 : 20), k.life * (drop ? 0.75 + R() * 0.5 : 1));
@@ -51,13 +51,13 @@ Object.assign(Game.prototype, {
   /* Flug bis zum Aufprall. true = Fels getroffen */
   toss(h, g) {
     const w = this.world, wet = this.lv.liquid && h.y > w.liquidY; h.vy += GRAV * this.lv.g * g * 1.5 * DT; if (wet) { h.vx *= 1 - 2 * DT; h.vy *= 1 - 2 * DT; }
-    const v = Math.hypot(h.vx, h.vy); if (v > 420) { h.vx *= 420 / v; h.vy *= 420 / v; } h.a = Math.atan2(h.vy, h.vx);
+    const v = Math.hypot(h.vx, h.vy); if (v > 900) { h.vx *= 900 / v; h.vy *= 900 / v; } h.a = Math.atan2(h.vy, h.vx);
     for (let i = 0, n = Math.max(1, Math.ceil(v * DT / 4)); i < n; i++) { const x = h.x, y = h.y; h.x += h.vx * DT / n; h.y += h.vy * DT / n; if (w.solid(h.x, h.y)) { h.x = x; h.y = y; return true; } }
     return false;
   },
   cling(h) {
     const q = this.norm(h.x, h.y, h.k.r + 3) || this.norm(h.x, h.y, h.k.r + 9); if (!q) { h.vx *= -0.3; h.vy *= -0.3; return; }
-    [h.nx, h.ny] = q; h.stuck = true; h.vx = h.vy = 0; h.a = Math.atan2(h.ny, h.nx); this.settle(h);
+    [h.nx, h.ny] = q; h.stuck = true; h.vx = h.vy = 0; h.a = Math.atan2(h.ny, h.nx); for (let i = 0; i < 1 + h.k.r / 1.5; i++) this.settle(h); /* große Wesen ganz herausheben */
   },
   /* Abstand zum Fels halten, damit nichts schwebt oder versinkt */
   settle(h) {
@@ -67,14 +67,17 @@ Object.assign(Game.prototype, {
 
   /* Auf jeder Oberfläche laufen, auch an Wand und Decke. v mit Vorzeichen: Laufrichtung */
   crawl(h, v) {
-    const w = this.world, r = h.k.r, s = v < 0 ? -1 : 1, tx = -h.ny * s, ty = h.nx * s, ox = h.x, oy = h.y, l = Math.abs(v) * DT; let nx = h.nx, ny = h.ny;
+    const x = h.x, y = h.y, n = Math.max(1, Math.ceil(Math.abs(v) * DT / 2.6)); for (let i = 0; i < n && (h.stuck || !i); i++) this.creep(h, v, Math.abs(v) * DT / n);
+    if (h.stuck) { h.vx = (h.x - x) / DT; h.vy = (h.y - y) / DT; }
+  },
+  creep(h, v, l) {
+    const w = this.world, r = h.k.r, s = v < 0 ? -1 : 1, tx = -h.ny * s, ty = h.nx * s, ox = h.x, oy = h.y; let nx = h.nx, ny = h.ny;
     if (w.solid(h.x + tx * r, h.y + ty * r)) { nx -= tx * 0.22; ny -= ty * 0.22; } /* Wand voraus: hinaufdrehen */
     else { h.x += tx * l; h.y += ty * l; }
     const q = this.norm(h.x, h.y, r + 3) || this.norm(h.x - h.nx * 4, h.y - h.ny * 4, r + 5);
     if (!q) { h.stuck = false; h.vx = tx * Math.abs(v); h.vy = ty * Math.abs(v); return; }
     nx = nx * 0.72 + q[0] * 0.28; ny = ny * 0.72 + q[1] * 0.28; const m = Math.hypot(nx, ny) || 1; h.nx = nx / m; h.ny = ny / m; h.a = Math.atan2(h.ny, h.nx);
     if (w.solid(h.x, h.y)) { h.x = ox + h.nx * 0.8; h.y = oy + h.ny * 0.8; } this.settle(h);
-    h.vx = (h.x - ox) / DT; h.vy = (h.y - oy) / DT;
   },
 
   /* Klebriges Zeug bremst das Schiff. Als Ereignis, weil der Gast sein Schiff selbst fliegt */
@@ -100,7 +103,7 @@ Object.assign(Game.prototype, {
     if (!this.norm(h.x, h.y, k.r + 5)) { h.stuck = false; return; }
     h.cd -= DT; const o = this.target(h.x, h.y, h.team, k.see, true); if (!o) return;
     const x = h.x + h.nx * 3, y = h.y + h.ny * 3, d = Math.hypot(o.x - x, o.y - y), g = Math.atan2(o.y + o.vy * d / 560 - y, o.x + o.vx * d / 560 - x); h.g += clamp(angDiff(g, h.g), -5 * DT, 5 * DT);
-    if (h.cd <= 0 && h.t > 0.6 && Math.abs(angDiff(g, h.g)) < 0.15) { h.cd = k.beat + (h.cd > -DT ? h.cd : 0); const a = h.g + (R() - 0.5) * 0.12; this.shoot(h.kind.slice(0, -1) + '!', h, x + Math.cos(a) * 11 * k.z, y + Math.sin(a) * 11 * k.z, Math.cos(a) * 560, Math.sin(a) * 560); }
+    if (h.cd <= 0 && h.t > 0.6 && !this.jam && this.live[h.o] >= LIVE) h.cd = 0.1; else if (h.cd <= 0 && h.t > 0.6 && !this.jam && Math.abs(angDiff(g, h.g)) < 0.15) { h.cd = k.beat + (h.cd > -DT ? h.cd : 0); const a = h.g + (R() - 0.5) * 0.12; this.shoot(h.kind.slice(0, -1) + '!', h, x + Math.cos(a) * 11 * k.z, y + Math.sin(a) * 11 * k.z, Math.cos(a) * 560, Math.sin(a) * 560); }
   },
 
   /* Laufrichtung zum Ziel wählen, ab und zu zufällig, damit nichts in einer Mulde hängen bleibt */
@@ -139,15 +142,15 @@ Object.assign(Game.prototype, {
     if (o) [x, y] = this.route(h, o); else if (me && me.alive) { const a = h.t * 1.7 + h.ph; [x, y] = this.route(h, me); if (Math.hypot(me.x - h.x, me.y - h.y) < 130) { x = me.x + Math.cos(a) * 46; y = me.y + Math.sin(a) * 34; } v = Math.max(v, 110); } else { x = h.x; y = h.y; }
     const dx = x - h.x, dy = y - h.y, d = Math.hypot(dx, dy) || 1, m = Math.min(v, d * 4); let ax = (dx / d * m - h.vx) * 3.6 + Math.sin(h.t * 5 + h.ph) * 70, ay = (dy / d * m - h.vy) * 3.6 + Math.cos(h.t * 4.1 + h.ph) * 70;
     for (let i = 0; i < 14; i += 2) if (w.solid(h.x + Game.cos[i] * 13, h.y + Game.sin[i] * 13)) { ax -= Game.cos[i] * 150; ay -= Game.sin[i] * 150; }
-    for (const q of this.shots) if (q !== h && q.kind === h.kind && q.o === h.o) { const a = h.x - q.x, b = h.y - q.y, l = a * a + b * b; if (l < 260) { ax += a * 9; ay += b * 9; } }
-    h.vx += ax * DT; h.vy += ay * DT; const nx = h.x + h.vx * DT, ny = h.y + h.vy * DT; if (!w.solid(nx, h.y)) h.x = nx; else h.vx *= -0.6; if (!w.solid(h.x, ny)) h.y = ny; else h.vy *= -0.6; h.a = Math.atan2(h.vy, h.vx);
+    for (const q of this.kin[h.kind + '/' + h.o] || []) if (q !== h) { const a = h.x - q.x, b = h.y - q.y, l = a * a + b * b; if (l < 260) { ax += a * 9; ay += b * 9; } }
+    h.vx += ax * DT; h.vy += ay * DT; for (let i = 0, n = Math.ceil(Math.hypot(h.vx, h.vy) * DT / 4) || 1; i < n; i++) { const nx = h.x + h.vx * DT / n, ny = h.y + h.vy * DT / n; if (!w.solid(nx, h.y)) h.x = nx; else h.vx *= -0.6; if (!w.solid(h.x, ny)) h.y = ny; else h.vy *= -0.6; } h.a = Math.atan2(h.vy, h.vx);
     for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + 9 * k.z) { this.bite(h, s); break; }
   },
 
   pet_wurm(h, k, w, R) {
     const o = this.prey(h), inn = w.solid(h.x, h.y), hard = isHard(w.solid(h.x + Math.cos(h.a) * (k.r + 6), h.y + Math.sin(h.a) * (k.r + 6)));
     if (h.t < 0.1) h.a = o ? Math.atan2(o.y - h.y, o.x - h.x) : h.a;
-    if (hard) { if (!h.dir) h.dir = R() < 0.5 ? -1 : 1; h.a += h.dir * 5 * DT; } else { h.dir = 0; if (o) { const m = Math.hypot(o.x - h.x, o.y - h.y) < 90 ? 8 : 4; h.a += clamp(angDiff(Math.atan2(o.y - h.y, o.x - h.x), h.a), -m * DT, m * DT); } else h.a += (Math.sin(h.t * 1.3 + h.ph) * 1.2 + (inn ? 0 : angDiff(Math.PI / 2, h.a) * 0.8)) * DT; h.a += Math.sin(h.t * 9 + h.ph) * 1.6 * DT; }
+    if (hard) { if (!h.dir) h.dir = R() < 0.5 ? -1 : 1; h.a += h.dir * 5 * DT; } else { h.dir = 0; if (o) { const m = (Math.hypot(o.x - h.x, o.y - h.y) < 90 ? 8 : 4) * Math.max(1, k.v / 130); h.a += clamp(angDiff(Math.atan2(o.y - h.y, o.x - h.x), h.a), -m * DT, m * DT); } else h.a += (Math.sin(h.t * 1.3 + h.ph) * 1.2 + (inn ? 0 : angDiff(Math.PI / 2, h.a) * 0.8)) * DT; h.a += Math.sin(h.t * 9 + h.ph) * 1.6 * DT; }
     /* hat er zugebissen, bleibt er kurz dran */
     h.cd -= DT; const at = o && h.cd <= 0 && Math.hypot(o.x - h.x, o.y - h.y) < o.r + k.r + 3; if (at && (h.bt = (h.bt || 0) + DT) > 1.6) { h.bt = 0; h.cd = 0.9; }
     const v = at ? Math.max(20, Math.hypot(o.vx, o.vy) * 0.96) : k.v * (inn ? 1 : 1.25), x = h.x + Math.cos(h.a) * v * DT, y = h.y + Math.sin(h.a) * v * DT; h.vx = h.vy = 0; if (!isHard(w.solid(x, y))) { h.vx = Math.cos(h.a) * v; h.vy = Math.sin(h.a) * v; h.x = x; h.y = y; }
@@ -161,7 +164,7 @@ Object.assign(Game.prototype, {
     if (h.ny > 0.45) { h.hang = (h.hang || 0) + DT; if (h.hang > 0.7 + h.ph % 1.4) { h.stuck = false; h.x += h.nx * 2; h.y += h.ny * 2; h.vx = 0; h.vy = 12; return; } } /* tropft von der Decke */
     /* fließt bergab, auf ebenem Grund breiten sich die Tropfen aus */
     let v = Math.abs(h.nx) > 0.12 ? h.nx * k.v : 0; if (h.ny > 0) v = -v;
-    if (h.ny < -0.6) { let p = 0; for (const q of this.shots) if (q !== h && q.kind === h.kind && q.stuck) { const a = h.x - q.x, b = h.y - q.y, l = a * a + b * b, m = k.r * 1.5; if (l < m * m) p += (a || (h.id > q.id ? 1 : -1)) > 0 ? 1 : -1; } v += clamp(p, -2, 2) * k.v * 0.35; }
+    if (h.ny < -0.6) { let p = 0; for (const q of this.kin[h.kind + '/' + h.o] || []) if (q !== h && q.stuck) { const a = h.x - q.x, b = h.y - q.y, l = a * a + b * b, m = k.r * 1.5; if (l < m * m) p += (a || (h.id > q.id ? 1 : -1)) > 0 ? 1 : -1; } v += clamp(p, -2, 2) * k.v * 0.35; }
     if (Math.abs(v) > 1.5) this.crawl(h, v); else { h.vx = h.vy = 0; if (!this.norm(h.x, h.y, k.r + 4)) h.stuck = false; }
   },
 
@@ -177,12 +180,12 @@ Object.assign(Game.prototype, {
   pet_wucher(h, k, w, R) {
     const o = this.prey(h); let want = h.a;
     if (h.t < 0.1) h.a = o ? Math.atan2(o.y - h.y, o.x - h.x) : -1.57 + (R() - 0.5) * 2; else if (o) { const [x, y] = this.route(h, o); want = Math.atan2(y - h.y, x - h.x); }
-    const hard = isHard(w.solid(h.x + Math.cos(h.a) * 12, h.y + Math.sin(h.a) * 12)); h.a += (hard ? 5 : clamp(angDiff(want, h.a) * 3, -4.5, 4.5) + Math.sin(h.t * 6 + h.ph) * 2.2) * DT;
+    const hard = isHard(w.solid(h.x + Math.cos(h.a) * 12, h.y + Math.sin(h.a) * 12)); h.a += (hard ? 5 : clamp(angDiff(want, h.a) * 3, -4.5, 4.5) * Math.max(1, k.v / 110) + Math.sin(h.t * 6 + h.ph) * 2.2) * DT;
     const at = o && Math.hypot(o.x - h.x, o.y - h.y) < o.r + k.r + 2, v = at ? Math.max(15, Math.hypot(o.vx, o.vy) * 0.9) : k.v, x = h.x + Math.cos(h.a) * v * DT, y = h.y + Math.sin(h.a) * v * DT; h.vx = h.vy = 0; if (!isHard(w.solid(x, y))) { h.vx = Math.cos(h.a) * v; h.vy = Math.sin(h.a) * v; h.x = x; h.y = y; } /* am Schiff schlingt sie sich fest */
     const far = (h.x - (h.lx ?? 1e9)) ** 2 + (h.y - (h.ly ?? 1e9)) ** 2, r = (4.5 + 2.5 * (1 - h.t / h.life)) * k.z;
     /* baut hinter der Spitze, nie auf ein Schiff */
     if (far > r * r * 0.8) { const bx = h.x - Math.cos(h.a) * (r + 3), by = h.y - Math.sin(h.a) * (r + 3); h.lx = h.x; h.ly = h.y; if (!w.solid(bx, by) && !this.ships.some(s => s.alive && Math.hypot(s.x - bx, s.y - by) < s.r + r)) this.emit(['D', rnd(bx), rnd(by), rnd(r)]); }
-    h.cd -= DT; if (h.t > 0.6 && h.cd <= 0) { h.cd = 0.8 + R(); const n = this.shots.reduce((a, q) => a + (q.kind === h.kind && q.o === h.o ? 1 : 0), 0); if (n < k.cap && h.life - h.t > 1 && R() < 0.55) { const a = h.a + (R() < 0.5 ? -1 : 1) * (0.7 + R() * 0.5); this.shoot(h.kind, h, h.x, h.y, Math.cos(a) * k.v, Math.sin(a) * k.v, (h.life - h.t) * 0.7); } }
+    h.cd -= DT; if (h.t > 0.6 && h.cd <= 0) { h.cd = 0.8 + R(); const n = this.num[h.kind + '/' + h.o]; if (n < k.cap && this.pets[h.o] < LIVEPETS && !this.jam && h.life - h.t > 1 && R() < 0.55) { const a = h.a + (R() < 0.5 ? -1 : 1) * (0.7 + R() * 0.5); this.shoot(h.kind, h, h.x, h.y, Math.cos(a) * k.v, Math.sin(a) * k.v, (h.life - h.t) * 0.7); } }
     for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r + 3) { this.bite(h, s); if (s.inv <= 0) this.goo(s, k); break; }
   }
 });
@@ -190,7 +193,7 @@ Object.assign(Game.prototype, {
 /* ---------- Bild ---------- */
 /* Eintrag einer eigenen Waffe zeichnen: Geschoss oder Wesen. col = Farbe des Besitzers */
 function drawOwn(v, c, G, h, t, dt) {
-  const k = h.k; if (!k.pet) { drawTrail(v, c, k, h, dt); c.save(); c.translate(h.x, h.y); c.rotate(h.a); drawGun(c, k, h, t); c.restore(); return; }
+  const k = h.k; if (!k.pet) { const lite = G.shots.length > 150; if (!lite) drawTrail(v, c, k, h, dt); c.save(); c.translate(h.x, h.y); c.rotate(h.a); drawGun(c, k, h, t, lite); c.restore(); return; }
   const o = G.ship(h.o), old = h.life - h.t, q = c.globalAlpha; if (old < 1) c.globalAlpha = q * clamp(old, 0.15, 1); drawPet(c, k, h, t, o ? COLORS[o.col] : '#ff5a5a', G); c.globalAlpha = q;
   if (k.pet === 'wucher' && Math.random() < dt * 14) v.add(2, h.x, h.y, (Math.random() - 0.5) * 50, -20, 0.6, 2.4, k.own.c2, 90);
   if (k.pet === 'wurm' && Math.random() < dt * 22 && G.world.solid(h.x + Math.cos(h.a) * 9, h.y + Math.sin(h.a) * 9)) v.add(2, h.x, h.y, (Math.random() - 0.5) * 110, -40 - Math.random() * 60, 0.6, 2.2, G.lv.rock[1], 300);

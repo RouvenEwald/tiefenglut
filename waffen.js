@@ -4,24 +4,24 @@
 
 /* Regler: Text, min, max, Schritt, Einheit, Vorgabe */
 const GSL = {
-  n: ['Geschosse pro Schuss', 1, 12, 1, '', 1], spread: ['Streuung', 0, 60, 1, '°', 3], iv: ['Zeit zwischen zwei Schüssen', 0.07, 3, 0.01, ' s', 0.17], ammo: ['Magazin', 1, 30, 1, ' Schuss', 3], rl: ['Nachladen', 2, 20, 0.5, ' s', 6], spd: ['Tempo', 60, 900, 10, '', 480], kick: ['Rückstoß', 0, 150, 5, '', 0],
-  g: ['Schwerkraft', -100, 200, 10, ' %', 10], life: ['Flugzeit', 0.2, 6, 0.1, ' s', 1.2], acc: ['Beschleunigung', 0, 900, 20, '', 0], bounce: ['Abprallen', 0, 95, 5, ' %', 0], home: ['Zielsuche', 0, 6, 0.2, '', 0], wave: ['Schlängeln', 0, 60, 5, '°', 0], drag: ['Luftwiderstand', 0, 4, 0.2, '', 0], dig: ['Bohren', 0, 14, 1, '', 0], prox: ['Auslöser', 20, 90, 2, ' weit', 46],
-  dmg: ['Direkttreffer', 0, 40, 0.5, '', 5], sd: ['Explosionsschaden', 0, 50, 1, '', 0], sr: ['Explosionsradius', 0, 110, 2, '', 0], ex: ['Krater', 0, 60, 1, '', 3], push: ['Druckwelle', -250, 400, 10, '', 0], burst: ['Splitter', 0, 12, 1, '', 0],
-  size: ['Größe', 50, 250, 5, ' %', 100], glow: ['Leuchten', 0, 200, 5, ' %', 100], imp: ['Größe des Effekts', 50, 220, 5, ' %', 100], pitch: ['Tonhöhe', 40, 220, 5, ' %', 100],
-  pn: ['Anzahl je Treffer', 1, 6, 1, '', 1], pm: ['Höchstens gleichzeitig', 1, 12, 1, '', 3], pl: ['Lebensdauer', 2, 45, 1, ' s', 14], ph: ['Hülle', 2, 120, 2, '', 20], pv: ['Tempo', 20, 260, 10, '', 90], pr: ['Sichtweite', 80, 600, 10, '', 280], pd: ['Schaden pro Sekunde', 0, 40, 0.5, '', 8], pt: ['Zeit zwischen zwei Kugeln', 0.08, 2, 0.02, ' s', 0.2], pz: ['Größe des Wesens', 50, 220, 5, ' %', 100]
+  n: ['Geschosse pro Schuss', 1, 24, 1, '', 1], spread: ['Streuung', 0, 120, 1, '°', 3], iv: ['Zeit zwischen zwei Schüssen', 0.03, 3, 0.01, ' s', 0.17], ammo: ['Magazin', 1, 60, 1, ' Schuss', 3], rl: ['Nachladen', 1, 20, 0.5, ' s', 6], spd: ['Tempo', 60, 1800, 10, '', 480], kick: ['Rückstoß', 0, 300, 5, '', 0],
+  g: ['Schwerkraft', -200, 400, 10, ' %', 10], life: ['Flugzeit', 0.2, 12, 0.1, ' s', 1.2], acc: ['Beschleunigung', 0, 1800, 20, '', 0], bounce: ['Abprallen', 0, 190, 5, ' %', 0], home: ['Zielsuche', 0, 12, 0.2, '', 0], wave: ['Schlängeln', 0, 120, 5, '°', 0], drag: ['Luftwiderstand', 0, 8, 0.2, '', 0], dig: ['Bohren', 0, 28, 1, '', 0], prox: ['Auslöser', 20, 180, 2, ' weit', 46],
+  dmg: ['Direkttreffer', 0, 80, 0.5, '', 5], sd: ['Explosionsschaden', 0, 100, 1, '', 0], sr: ['Explosionsradius', 0, 220, 2, '', 0], ex: ['Krater', 0, 120, 1, '', 3], push: ['Druckwelle', -500, 800, 10, '', 0], burst: ['Splitter', 0, 24, 1, '', 0],
+  size: ['Größe', 50, 500, 5, ' %', 100], glow: ['Leuchten', 0, 400, 5, ' %', 100], imp: ['Größe des Effekts', 50, 440, 5, ' %', 100], pitch: ['Tonhöhe', 20, 440, 5, ' %', 100],
+  pn: ['Anzahl je Treffer', 1, 12, 1, '', 1], pm: ['Höchstens gleichzeitig', 1, 24, 1, '', 3], pl: ['Lebensdauer', 2, 90, 1, ' s', 14], ph: ['Hülle', 2, 240, 2, '', 20], pv: ['Tempo', 20, 520, 10, '', 90], pr: ['Sichtweite', 80, 1200, 10, '', 280], pd: ['Schaden pro Sekunde', 0, 80, 0.5, '', 8], pt: ['Zeit zwischen zwei Kugeln', 0.04, 2, 0.02, ' s', 0.2], pz: ['Größe des Wesens', 50, 440, 5, ' %', 100]
 };
 /* Was am Einschlag zurückbleibt und von selbst weitermacht (Verhalten in wesen.js).
    lim = höchstens je Treffer / gleichzeitig, mul = Teile je Stück, keys = Regler, def = Vorgaben, val = an simulierten Duellen geeicht, für Spezial- und Hauptwaffe */
 const PETS = {
   '': { name: 'Nichts' },
-  turm: { name: 'Geschützturm', info: 'Setzt sich am Fels fest, auch an der Decke, und schießt auf Gegner in Sicht.', lim: [2, 6], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pr', 'pt', 'pd', 'pz'], lab: { pd: 'Schaden je Kugel' }, def: { pn: 1, pm: 1, pl: 20, ph: 40, pr: 290, pt: 0.2, pd: 3, pz: 100 }, val: [0.72, 0.9] },
-  glibber: { name: 'Glibber', info: 'Kriecht über Boden, Wand und Decke zum Gegner, springt ihn an, klebt fest und bremst. Abgeschossen teilt er sich.', lim: [4, 12], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 2, pm: 4, pl: 16, ph: 14, pv: 90, pr: 300, pd: 9, pz: 100 }, val: [0.9, 2.4] },
-  krabbler: { name: 'Krabbler', info: 'Eine Mine auf Beinen: läuft zum Gegner, springt und explodiert.', lim: [4, 10], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], lab: { pd: 'Explosionsschaden' }, def: { pn: 2, pm: 4, pl: 14, ph: 8, pv: 110, pr: 300, pd: 18, pz: 100 }, val: [1, 1.5] },
-  schwarm: { name: 'Mückenschwarm', info: 'Fliegt dem Gegner durch die Höhle nach und sticht. Ohne Ziel kreist er um dich.', lim: [3, 8], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 2, pl: 12, ph: 12, pv: 120, pr: 340, pd: 7, pz: 100 }, val: [1.38, 1.7] },
-  wurm: { name: 'Wühlwurm', info: 'Frisst sich quer durch den Fels zum Gegner und hinterlässt Gänge.', lim: [2, 4], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 1, pl: 12, ph: 30, pv: 110, pr: 420, pd: 14, pz: 100 }, val: [1.2, 2.2] },
-  schleim: { name: 'Fließschleim', info: 'Läuft an Wänden herunter, tropft von der Decke und sammelt sich in Pfützen. Verätzt und bremst.', lim: [4, 7], mul: 5, keys: ['pn', 'pm', 'pl', 'pv', 'pd', 'pz'], lab: { pv: 'Fließtempo', pn: 'Menge je Treffer', pz: 'Größe der Tropfen' }, def: { pn: 2, pm: 5, pl: 10, pv: 70, pd: 12, pz: 100 }, val: [1.06, 2.1] },
-  sand: { name: 'Rieselsand', info: 'Rieselt herab, rutscht den Hang hinunter und türmt sich zu neuem Boden auf.', lim: [6, 7], mul: 6, keys: ['pn', 'pd', 'pz'], lab: { pd: 'Schaden je Körnchen', pn: 'Menge je Treffer', pz: 'Größe der Körner' }, def: { pn: 3, pm: 7, pl: 9, pd: 2, pz: 100 }, val: [0.95, 0.47] },
-  wucher: { name: 'Wucherwurzel', info: 'Wächst auf den Gegner zu, verzweigt sich und lässt festen Boden stehen.', lim: [3, 6], mul: 1, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'pd', 'pz'], lab: { pl: 'Wächst', pz: 'Dicke', pv: 'Wuchstempo' }, def: { pn: 1, pm: 4, pl: 5, pv: 90, pr: 360, pd: 10, pz: 100 }, val: [2.1, 1.4] }
+  turm: { name: 'Geschützturm', info: 'Setzt sich am Fels fest, auch an der Decke, und schießt auf Gegner in Sicht.', lim: [4, 12], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pr', 'pt', 'pd', 'pz'], lab: { pd: 'Schaden je Kugel' }, def: { pn: 1, pm: 1, pl: 20, ph: 40, pr: 290, pt: 0.2, pd: 3, pz: 100 }, val: [0.72, 0.9] },
+  glibber: { name: 'Glibber', info: 'Kriecht über Boden, Wand und Decke zum Gegner, springt ihn an, klebt fest und bremst. Abgeschossen teilt er sich.', lim: [8, 24], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 2, pm: 4, pl: 16, ph: 14, pv: 90, pr: 300, pd: 9, pz: 100 }, val: [0.9, 2.4] },
+  krabbler: { name: 'Krabbler', info: 'Eine Mine auf Beinen: läuft zum Gegner, springt und explodiert.', lim: [8, 20], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], lab: { pd: 'Explosionsschaden' }, def: { pn: 2, pm: 4, pl: 14, ph: 8, pv: 110, pr: 300, pd: 18, pz: 100 }, val: [1, 1.5] },
+  schwarm: { name: 'Mückenschwarm', info: 'Fliegt dem Gegner durch die Höhle nach und sticht. Ohne Ziel kreist er um dich.', lim: [6, 16], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 2, pl: 12, ph: 12, pv: 120, pr: 340, pd: 7, pz: 100 }, val: [1.38, 1.7] },
+  wurm: { name: 'Wühlwurm', info: 'Frisst sich quer durch den Fels zum Gegner und hinterlässt Gänge.', lim: [4, 8], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 1, pl: 12, ph: 30, pv: 110, pr: 420, pd: 14, pz: 100 }, val: [1.2, 2.2] },
+  schleim: { name: 'Fließschleim', info: 'Läuft an Wänden herunter, tropft von der Decke und sammelt sich in Pfützen. Verätzt und bremst.', lim: [8, 14], mul: 5, keys: ['pn', 'pm', 'pl', 'pv', 'pd', 'pz'], lab: { pv: 'Fließtempo', pn: 'Menge je Treffer', pz: 'Größe der Tropfen' }, def: { pn: 2, pm: 5, pl: 10, pv: 70, pd: 12, pz: 100 }, val: [1.06, 2.1] },
+  sand: { name: 'Rieselsand', info: 'Rieselt herab, rutscht den Hang hinunter und türmt sich zu neuem Boden auf.', lim: [12, 14], mul: 6, keys: ['pn', 'pd', 'pz'], lab: { pd: 'Schaden je Körnchen', pn: 'Menge je Treffer', pz: 'Größe der Körner' }, def: { pn: 3, pm: 14, pl: 9, pd: 2, pz: 100 }, val: [0.95, 0.47] },
+  wucher: { name: 'Wucherwurzel', info: 'Wächst auf den Gegner zu, verzweigt sich und lässt festen Boden stehen.', lim: [6, 12], mul: 1, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'pd', 'pz'], lab: { pl: 'Wächst', pz: 'Dicke', pv: 'Wuchstempo' }, def: { pn: 1, pm: 4, pl: 5, pv: 90, pr: 360, pd: 10, pz: 100 }, val: [2.1, 1.4] }
 };
 const petCap = g => PETS[g.pet].mul * g.pm;
 function setPet(g, id) { g.pet = PETS[id] ? id : ''; if (id) Object.assign(g, PETS[id].def); }
@@ -45,8 +45,8 @@ function fixGun(o) {
   g.pat = one(PATS, o.pat, 'streu'); g.eff = one(EFFS, o.eff, ''); g.form = one(FORMS, o.form, 'kugel'); g.trail = one(TRAILS, o.trail, ''); g.look = one(IMPS, o.look, 'feuer'); g.snd = one(SNDS, o.snd, 'mg'); g.stick = o.stick ? 1 : 0;
   g.pet = typeof o.pet === 'string' && Object.hasOwn(PETS, o.pet) ? o.pet : ''; for (const k of ['pn', 'pm', 'pl']) g[k] = Math.round(g[k]); if (g.pet) { const l = PETS[g.pet].lim; g.pn = Math.min(g.pn, l[0]); g.pm = Math.min(g.pm, l[1]); }
   for (const k of ['c1', 'c2']) if (/^#[0-9a-fA-F]{6}$/.test(o[k])) g[k] = o[k].toLowerCase();
-  if (!Number.isFinite(o.iv) && o.rate > 0) g.iv = clamp(Math.round(100 / o.rate) / 100, 0.07, 3); /* ältere Codes kannten Schüsse pro Sekunde */
-  g.iv = Math.max(g.iv, Math.ceil(g.n * 2.5) / 100); /* höchstens 40 Geschosse je Sekunde */
+  if (!Number.isFinite(o.iv) && o.rate > 0) g.iv = clamp(Math.round(100 / o.rate) / 100, GSL.iv[1], GSL.iv[2]); /* ältere Codes kannten Schüsse pro Sekunde */
+  g.iv = Math.max(g.iv, Math.ceil(g.n * 1.25) / 100); /* höchstens 80 Geschosse je Sekunde */
   return g;
 }
 
@@ -79,16 +79,16 @@ function petPower(g, q, sec) {
 /* Ausgleich: Anteil von Direkt-, Explosions- und Flammenschaden, mit dem die Waffe auf Stärke 100 kommt.
    Feuerrate, Nachladen, Krater und Druckwelle bleiben, wie sie eingestellt sind. */
 function fairShare(g) {
-  if (gunPower(g) <= 102) return 1; let a = 0.03, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (gunPower(g, m) > 100) b = m; else a = m; } return a;
+  if (gunPower(g) <= 102) return 1; let a = 0.001, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (gunPower(g, m) > 100) b = m; else a = m; } return a;
 }
 
 /* Wie viele Geschosse einer Waffe gleichzeitig da sein dürfen. Minen: alles, was in ihren 30 s gelegt wird, mindestens
    ein ganzes Magazin. Sucher und Bohrer: alles, was gerade fliegt. Darüber weicht das älteste. */
-const MINES = 120;
+const MINES = 240;
 function shotCap(g) {
   const rate = g.slot === 'main' ? g.n / g.iv : g.n * g.ammo / (g.ammo * g.iv + g.rl);
   if (g.stick) return clamp(Math.ceil(Math.max(g.slot === 'main' ? 0 : g.n * g.ammo, rate * 30)), 14, MINES);
-  return g.home || g.dig ? clamp(Math.ceil(g.n / g.iv * Math.min(g.life, 2.5)), 14, 60) : 80;
+  return g.home || g.dig ? clamp(Math.ceil(g.n / g.iv * Math.min(g.life, 2.5)), 14, 120) : 160;
 }
 
 /* Trägt eine eigene Waffe in die Tabellen eines Spiels ein */
@@ -96,14 +96,14 @@ function addGun(G, key, g, fair) {
   const q = fair ? fairShare(g) : 1, z = g.size / 100, sr = g.sr || (g.push || g.eff === 'blitz' ? 30 : 0), look = { own: g, fx: key, name: g.name };
   const dirt = g.eff === 'erde' ? Math.max(12, g.ex) : 0, base = { ...look, g: g.g / 150, r: 2 + 2.2 * z, bounce: g.bounce / 100, eff: g.eff, dirt };
   G.kinds[key] = { ...base, life: g.stick ? 30 : g.life, dmg: g.stick ? 0 : g.dmg * q, ex: dirt ? 0 : g.ex, sr, sd: g.sd * q, push: g.push, burst: g.burst, drag: g.drag, wave: g.wave / 57.3, home: g.home, dig: g.dig ? Math.max(5, g.dig) : 0,
-    acc: g.acc || g.home ? Math.max(1, g.acc) : 0, vmax: Math.min(950, g.spd + g.acc * 1.3) + 1, nest: !!g.pet, sync: g.home > 0 || !!g.stick, cap: shotCap(g) };
+    acc: g.acc || g.home ? Math.max(1, g.acc) : 0, vmax: Math.min(1900, g.spd + g.acc * 1.3) + 1, nest: !!g.pet, sync: g.home > 0 || !!g.stick, cap: shotCap(g) };
   if (g.stick) Object.assign(G.kinds[key], { stick: true, arm: 0.6, prox: g.prox, hp: 8, bounce: 0, dig: 0 });
-  if (g.burst) G.kinds[key + '~'] = { ...base, g: 1, life: 1.5, r: 1.6 + 1.3 * z, dmg: g.dmg * 0.35 * q, ex: dirt ? 0 : Math.min(18, g.ex * 0.5), sr: g.sr * 0.5, sd: g.sd * 0.4 * q, push: g.push * 0.3, eff: '', dirt: 0, small: true, cap: 80 };
+  if (g.burst) G.kinds[key + '~'] = { ...base, g: 1, life: 1.5, r: 1.6 + 1.3 * z, dmg: g.dmg * 0.35 * q, ex: dirt ? 0 : Math.min(18, g.ex * 0.5), sr: g.sr * 0.5, sd: g.sd * 0.4 * q, push: g.push * 0.3, eff: '', dirt: 0, small: true, cap: 160 };
   if (g.eff === 'brand') G.kinds[key + '^'] = { ...SHOTS.feuer, burn: SHOTS.feuer.burn * q, as: 'feuer', name: g.name, small: true };
   if (g.pet) {
     const P = PETS[g.pet], pz = g.pz / 100, R = { turm: 8, glibber: 7, krabbler: 6, schwarm: 9, wurm: 6, schleim: 4.6, sand: 4, wucher: 5 }[g.pet], pet = G.kinds[key + '*'] = { ...look, fx: key + '*', quiet: true, small: g.pet !== 'krabbler', pet: g.pet, z: pz, r: R * pz, life: g.pl, hp: P.keys.includes('ph') ? g.ph : 0, v: g.pv, see: g.pr, beat: g.pt, dmg: g.pd * q, litter: g.pn * P.mul, cap: petCap(g), sync: true, slow: P.mul > 1 };
     if (g.pet === 'glibber') G.kinds[key + '*+'] = { ...pet, kid: true, z: pz * 0.62, r: R * pz * 0.62, hp: g.ph * 0.35, dmg: g.pd * q * 0.45, v: g.pv * 1.25 };
-    if (g.pet === 'turm') G.kinds[key + '!'] = { ...look, small: true, quiet: true, pew: true, g: 0, life: Math.max(0.5, g.pr / 480), r: 3, dmg: g.pd * q, ex: 2, sr: 0, sd: 0, push: 0, burst: 0, eff: '', dirt: 0, bounce: 0, cap: 80 };
+    if (g.pet === 'turm') G.kinds[key + '!'] = { ...look, small: true, quiet: true, pew: true, g: 0, life: Math.max(0.5, g.pr / 480), r: 3, dmg: g.pd * q, ex: 2, sr: 0, sd: 0, push: 0, burst: 0, eff: '', dirt: 0, bounce: 0, cap: 160 };
   }
   G.guns[key] = { id: key, name: g.name, own: g, shot: key, n: g.n, pat: g.pat, spread: g.spread / 57.3, spd: g.spd, cd: g.iv, ammo: g.ammo, rl: g.rl, kick: Math.min(g.kick, 260 * g.iv), hold: true, share: q, ai: [g.sr ? 60 : 20, clamp(g.spd * g.life * 0.9, 120, 400)] };
 }
@@ -165,9 +165,9 @@ function level100(g) {
 }
 
 /* ---------- Zeichnen ---------- */
-function drawGun(c, k, h, t) {
+function drawGun(c, k, h, t, lite) { /* lite = ohne Leuchten, wenn sehr viel unterwegs ist */
   const g = k.own, z = g.size / 100 * (k.small ? 0.6 : 1), P = (pts, f) => { c.fillStyle = f; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); }, C = (x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
-  if (g.glow) { c.globalCompositeOperation = 'lighter'; const q = c.globalAlpha; c.globalAlpha = q * Math.min(1, g.glow / 100); const s = (6 + 7 * z) * (0.7 + g.glow / 200) * (1 + Math.sin(t * 24 + (h.ph || 0)) * 0.08); dot(c, g.c2, 0, 0, s); if (g.glow > 100) dot(c, g.c2, 0, 0, s * 0.8); c.globalAlpha = q; c.globalCompositeOperation = 'source-over'; }
+  if (g.glow && !lite) { c.globalCompositeOperation = 'lighter'; const q = c.globalAlpha; c.globalAlpha = q * Math.min(1, g.glow / 100); const s = (6 + 7 * z) * (0.7 + g.glow / 200) * (1 + Math.sin(t * 24 + (h.ph || 0)) * 0.08); dot(c, g.c2, 0, 0, s); if (g.glow > 100) dot(c, g.c2, 0, 0, s * 0.8); c.globalAlpha = q; c.globalCompositeOperation = 'source-over'; }
   c.save(); c.scale(z, z); const dk = shade(g.c1, -0.4), li = shade(g.c1, 0.5);
   switch (g.form) {
     case 'strahl': c.fillStyle = g.c2; c.fillRect(-13, -1.9, 24, 3.8); c.fillStyle = g.c1; c.fillRect(-12, -0.9, 23, 1.8); break;
@@ -197,8 +197,8 @@ function drawTrail(v, c, k, h, dt) {
 
 /* Einschlag im gewählten Stil */
 function gunImpact(v, G, k, x, y, r, n) {
-  const g = k.own, R = Math.random, q = g.imp / 100 * (k.small ? 0.6 : 1), s = Math.max(7, r, (k.sr || 0) * 0.42) * q, gl = 0.4 + g.glow / 160, m = Math.min(22, 4 + s * 0.4) | 0, P = (ty, sp, l, z, col, gr) => { const a = R() * 6.28, u = sp * (0.35 + R() * 0.65); v.add(ty, x, y, Math.cos(a) * u, Math.sin(a) * u, l * (0.6 + R() * 0.6), z, col, gr); };
-  v.add(0, x, y, 0, 0, 0.3, s * 2.4 * gl, g.c2);
+  const g = k.own, R = Math.random, q = g.imp / 100 * (k.small ? 0.6 : 1), s = Math.min(150, Math.max(7, r, (k.sr || 0) * 0.42) * q), gl = 0.4 + g.glow / 160, m = Math.min(22, 4 + s * 0.4) | 0, P = (ty, sp, l, z, col, gr) => { const a = R() * 6.28, u = sp * (0.35 + R() * 0.65); v.add(ty, x, y, Math.cos(a) * u, Math.sin(a) * u, l * (0.6 + R() * 0.6), z, col, gr); };
+  v.add(0, x, y, 0, 0, 0.3, Math.min(400, s * 2.4 * gl), g.c2);
   if (g.look === 'feuer') { for (let i = 0; i < m; i++) P(0, 90 + s * 3.4, 0.6, 3 + R() * 6, R() < 0.5 ? g.c1 : g.c2, 90); if (s > 12) for (let i = 0; i < 4; i++) v.add(1, x + (R() - 0.5) * s, y + (R() - 0.5) * s, 0, -20, 1.1, s * 0.75, ''); }
   else if (g.look === 'welle') { for (let i = 0; i < 3; i++) v.add(3, x, y, 0, 0, 0.3 + i * 0.13, s * (1.3 + i * 0.6), i % 2 ? g.c1 : g.c2); }
   else if (g.look === 'splitter') { for (let i = 0; i < m * 1.4; i++) P(2, 110 + s * 4, 1, 2 + R() * 3, R() < 0.5 ? g.c1 : g.c2, 260); }

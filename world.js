@@ -326,11 +326,11 @@ class World {
 
   fill(x, y, r) {
     const { W, H } = this;
-    const m = this.mask, r2 = r * r;
+    const m = this.mask, r2 = r * r; let n = 0;
     for (let q = Math.max(0, Math.ceil(y - r)); q <= Math.min(H - 1, y + r); q++)
       for (let p = Math.max(0, Math.ceil(x - r)); p <= Math.min(W - 1, x + r); p++)
-        if (!m[q * W + p] && (p - x) * (p - x) + (q - y) * (q - y) <= r2) m[q * W + p] = 1;
-    this.touch(x, y, r); this.queue.push([1, x, y, r]);
+        if (!m[q * W + p] && (p - x) * (p - x) + (q - y) * (q - y) <= r2) { m[q * W + p] = 1; n++; }
+    if (n) { this.touch(x, y, r); this.queue.push([1, x, y, r]); } return n;
   }
 
   /* grobes Wegenetz für die Bots */
@@ -557,13 +557,14 @@ class World {
     const { W, H, TS } = this;
     const c = this.ctx; if (!c || !this.queue.length) return;
     c.save(); c.beginPath(); c.rect(BORDER * TS, BORDER * TS, (W - 2 * BORDER) * TS, (H - 2 * BORDER) * TS); c.clip();
+    const many = this.queue.length > 30; /* bei Dauerfeuer ohne Rußrand */
     for (const [add, x, y, r, runs] of this.queue) {
       const X = x * TS, Y = y * TS, R = r * TS;
       const blob = (k, j) => { c.beginPath(); const n = Math.max(9, R / 2.4 | 0); for (let i = 0; i < n; i++) { const w = i / n * 6.283, q = R * k * (1 + (Math.random() - 0.5) * j); c.lineTo(X + Math.cos(w) * q, Y + Math.sin(w) * q); } c.closePath(); };
       if (add === 1) {
         c.globalCompositeOperation = 'destination-over'; c.fillStyle = this.pattern; blob(1, 0.07); c.fill();
       } else {
-        if (r > 5) {
+        if (r > 5 && !many) {
           const g = c.createRadialGradient(X, Y, R * 0.8, X, Y, R * 1.42);
           g.addColorStop(0, 'rgba(12,6,8,.8)'); g.addColorStop(0.35, 'rgba(14,8,10,.5)'); g.addColorStop(1, 'rgba(14,8,10,0)');
           c.globalCompositeOperation = 'source-atop'; c.fillStyle = g; c.fillRect(X - R * 1.45, Y - R * 1.45, R * 2.9, R * 2.9);

@@ -8,6 +8,9 @@ const angDiff = (a, b) => { let d = (a - b) % 6.283185; return d > Math.PI ? d -
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const rnd = (v, f = 10) => Math.round(v * f) / f;
 
+/* So viele fliegende Geschosse und Wesen darf ein Spieler höchstens gleichzeitig haben */
+const LIVE = 260, LIVEPETS = 130;
+
 class Game {
   /* cfg: {level, seed, mode:'duell'|'wellen', goal, bots, diff, players:[{id,name,ship,main,sp:[a,b]}]} */
   constructor(cfg, me, host) {
@@ -43,7 +46,7 @@ class Game {
     const T = this.world.tnt; while (T.length) { const [x, y] = T.pop(); if (this.fuse.length < 40) this.fuse.push({ x, y, t: 0.05 + Math.random() * 0.06, o: this.blame }); }
     if (!this.linked) return;
     this.out.push(e);
-    if (e[0] === 'X' && e[3] > 0 || e[0] === 'C' || e[0] === 'D') this.carves.push(e[0] === 'X' ? ['C', e[1], e[2], e[3]] : e);
+    if ((e[0] === 'X' && e[3] > 0 || e[0] === 'C' || e[0] === 'D') && this.cut) /* nur was den Fels wirklich verändert hat */ this.carves.push(e[0] === 'X' ? ['C', e[1], e[2], e[3]] : e);
   }
 
   apply(e) {
@@ -67,15 +70,15 @@ class Game {
       case 'S': { /* Schuss */
         const k = this.kinds[e[2]] || SHOTS[e[2]]; if (!k) break;
         this.shots.push({ id: e[1], k, kind: e[2], o: e[3], team: e[4], x: e[5], y: e[6], vx: e[7], vy: e[8], a: Math.atan2(e[8], e[7]), t: e[10] || 0, life: e[9] || k.life, stuck: false, hp: k.hp || 0, cd: 0, ph: e[1] * 1.7 });
-        break;
+        this.count(this.shots[this.shots.length - 1], 1); break;
       }
       case 'X': { /* Explosion: x, y, Krater, Stil, Schuss */
-        if (e[3] > 0) this.world.carve(e[1], e[2], e[3]);
+        if (e[3] > 0) this.cut = this.world.carve(e[1], e[2], e[3]);
         this.drop(e[5]); break;
       }
       case 'R': this.drop(e[1]); break;
-      case 'C': this.world.carve(e[1], e[2], e[3]); break;
-      case 'D': this.world.fill(e[1], e[2], e[3]); break;
+      case 'C': this.cut = this.world.carve(e[1], e[2], e[3]); break;
+      case 'D': this.cut = this.world.fill(e[1], e[2], e[3]); break;
       case 'I': { const s = this.ship(e[1]); if (s && (this.host ? !s.remote : s.id === this.me)) { s.vx += e[2]; s.vy += e[3]; } break; }
       case 'Z': { const s = this.ship(e[1]); if (s) s.stun = e[2]; break; }
       case 'J': { const s = this.ship(e[1]); if (s) { s.goo = e[2]; s.gooC = e[3]; } break; } /* Schleim bremst */
@@ -88,7 +91,21 @@ class Game {
     this.fx.push(e);
   }
 
-  drop(id) { if (!id) return; const i = this.shots.findIndex(s => s.id === id); if (i >= 0) { this.shots[i].dead = true; this.shots.splice(i, 1); } }
+  drop(id) { if (!id) return; const i = this.shots.findIndex(s => s.id === id); if (i >= 0) { const h = this.shots[i]; h.dead = true; this.shots.splice(i, 1); this.count(h, -1); } }
+
+  /* ---------- Buchführung, damit auch übertriebene Waffen spielbar bleiben ----------
+     num = je Art und Besitzer, live = fliegende Geschosse je Besitzer, pets = Wesen je Besitzer.
+     grid = alles Abschießbare in Kacheln von 64, kin = Schwarm und Schleim nach Art */
+  count(h, n) { if (!this.num) return; const k = h.kind + '/' + h.o, l = h.k.pet ? this.pets : h.stuck ? null : this.live; this.num[k] = (this.num[k] || 0) + n; if (l) l[h.o] = (l[h.o] || 0) + n; }
+  tally() {
+    this.num = {}; this.live = {}; this.pets = {}; const G = this.grid = new Map(), K = this.kin = {};
+    for (const h of this.shots) {
+      this.count(h, 1); if (h.k.pet === 'schwarm' || h.k.pet === 'schleim') (K[h.kind + '/' + h.o] || (K[h.kind + '/' + h.o] = [])).push(h);
+      if (h.hp > 0) { const r = Math.max(9, h.k.r + 3) + 12; for (let j = h.y - r >> 6; j <= h.y + r >> 6; j++) for (let i = h.x - r >> 6; i <= h.x + r >> 6; i++) { const q = j * 4096 + i, l = G.get(q); if (l) l.push(h); else G.set(q, [h]); } }
+    }
+  }
+  /* Kommt das andere Gerät nicht hinterher? 1 = Beiwerk weglassen, 2 = auch weniger Geschosse */
+  get jam() { const n = this.linked ? this.out.length : 0; return n > 600 ? 2 : n > 300 ? 1 : 0; }
 
   /* ---------- Schiffe ---------- */
   addShip(d) {
@@ -233,17 +250,19 @@ class Game {
     if (k.dirt) this.emit(['D', rnd(x), rnd(y), k.dirt]);
     if (k.nest) this.hatch(h, x, y);
     if (k.eff === 'blitz') for (const s of this.ships) if (s.alive && s.team !== h.team && s.inv <= 0 && this.t > (s.stunOk || 0) && Math.hypot(s.x - h.x, s.y - h.y) < k.sr + s.r) { s.stunOk = this.t + 2.2; this.emit(['Z', s.id, 0.5]); }
-    const room = kind => 80 - this.shots.reduce((a, q) => a + (q.o === h.o && q.kind === kind ? 1 : 0), 0);
-    if (k.eff === 'brand') for (let i = Math.min(3, room(h.kind + '^') - 44); i > 0; i--) this.shoot(h.kind + '^', h, x, y, (R() - 0.5) * 150, -R() * 110, 1.4 + R());
+    if (this.jam) return; const room = kind => Math.min(160 - (this.num && this.num[kind + '/' + h.o] || 0), LIVE - (this.live && this.live[h.o] || 0));
+    if (k.eff === 'brand') for (let i = Math.min(3, Math.min(36, room(h.kind + '^') - 124)); i > 0; i--) this.shoot(h.kind + '^', h, x, y, (R() - 0.5) * 150, -R() * 110, 1.4 + R());
     if (k.burst) { const kind = h.kind + '~', n = Math.min(k.burst, room(kind)), a0 = R() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283, v = 110 + R() * 110; this.shoot(kind, h, x - h.vx * 0.015, y - h.vy * 0.015, Math.cos(a) * v, Math.sin(a) * v - 50, 0.8 + R() * 0.8); } }
   }
 
   /* Schuss einer eigenen Waffe */
   volley(s, d, a) {
     const R = Math.random, k = this.kinds[d.shot], mine = this.shots.filter(h => h.o === s.id && h.kind === d.shot), z = d.own.size / 100;
-    for (let i = 0; i < mine.length + d.n - k.cap; i++) if (mine[i]) this.emit(['R', mine[i].id]); /* älteste Geschosse weichen */
+    const m = this.jam > 1 ? Math.ceil(d.n / 4) : d.n; for (let i = 0; i < mine.length + m - k.cap; i++) if (mine[i]) this.emit(['R', mine[i].id]); /* älteste Geschosse weichen */
+    let over = (this.live && this.live[s.id] || 0) + m - LIVE; if (over > 0) for (const q of [...this.shots]) if (over > 0 && q.o === s.id && !q.stuck && !q.k.pet && (q.k.small || q.kind === d.shot)) { this.emit(['R', q.id]); over--; }
     const c = Math.cos(a), q = Math.sin(a), mx = s.r + 4 + z * 2;
     for (let i = 0; i < d.n; i++) {
+      if (m < d.n && i % 4) continue;
       const u = d.n > 1 ? i / (d.n - 1) - 0.5 : 0; let b = a, off = 0, v = d.spd;
       if (d.pat === 'facher') b += u * 2 * d.spread; else if (d.pat === 'neben') off = u * Math.min(34, 9 * z * (d.n - 1) + 1); else if (d.pat === 'rund') b += i / d.n * 6.283 + (R() - 0.5) * d.spread; else { b += (R() - 0.5) * 2 * d.spread; if (d.n > 1) v *= 0.88 + R() * 0.24; }
       this.shoot(d.shot, s, s.x + Math.cos(d.pat === 'rund' ? b : a) * mx - q * off, s.y + Math.sin(d.pat === 'rund' ? b : a) * mx + c * off, Math.cos(b) * v + s.vx * 0.35, Math.sin(b) * v + s.vy * 0.35);
@@ -331,7 +350,7 @@ class Game {
   }
 
   stepShots() {
-    const w = this.world, auth = this.host;
+    const w = this.world, auth = this.host; this.tally();
     for (const h of [...this.shots]) {
       if (h.dead) continue;
       const k = h.k; h.t += DT; if (k.pet) { this.petStep(h); continue; }
@@ -369,6 +388,7 @@ class Game {
               const l = Math.hypot(nx, ny) || 1; h.nx = nx / l; h.ny = ny / l || -1; h.stuck = true; h.st = h.t; h.vx = h.vy = 0; h.a = Math.atan2(h.ny, h.nx); gone = true; break;
             }
             if (hx) h.vx *= -k.bounce; if (hy) h.vy *= -k.bounce; if (!hx && !hy) { h.vx *= -k.bounce; h.vy *= -k.bounce; }
+            if (k.bounce > 1) { const v = Math.hypot(h.vx, h.vy); if (v > 1800) { h.vx *= 1800 / v; h.vy *= 1800 / v; } } /* über 100 % wird es mit jedem Abprallen schneller */
             h.vx *= 0.96; h.vy *= 0.96; h.a = Math.atan2(h.vy, h.vx); if (sp > 60) this.fx.push(['p', h.x, h.y]); break;
           }
           gone = true;
@@ -393,7 +413,7 @@ class Game {
           else { if (k.dmg && s.alive && s.inv <= 0) this.emit(['I', s.id, rnd(h.vx * k.dmg * 0.006), rnd(h.vy * k.dmg * 0.006)]); this.pop(h); }
           break;
         }
-        if (!gone && !k.burn) for (const o of this.shots) if (o.hp > 0 && o.team !== h.team && Math.abs(o.x - h.x) < Math.max(9, o.k.r + 3) && Math.abs(o.y - h.y) < Math.max(9, o.k.r + 3)) {
+        const near = !gone && !k.burn && this.grid.get((h.y >> 6) * 4096 + (h.x >> 6)); if (near) for (const o of near) if (!o.dead && o.hp > 0 && o.team !== h.team && Math.abs(o.x - h.x) < Math.max(9, o.k.r + 3) && Math.abs(o.y - h.y) < Math.max(9, o.k.r + 3)) {
           this.hitThing(o, k.dmg, h.o); this.pop(h); gone = true; break;
         }
       }
@@ -569,9 +589,9 @@ class Game {
     this.snaps = (this.snaps || 0) + 1; /* Wesen nur in jeder zweiten oder dritten Meldung */
     if (ack > this.outBase) { this.out.splice(0, Math.min(this.out.length, ack - this.outBase)); this.outBase = ack; }
     return {
-      k: 's', t: rnd(this.t, 100), w: rnd(Math.max(0, this.wait), 100), b: this.outBase, e: this.out.slice(0, 70), l: this.lives, wt: rnd(this.waveT),
+      k: 's', t: rnd(this.t, 100), w: rnd(Math.max(0, this.wait), 100), b: this.outBase, e: this.out.slice(0, 160), l: this.lives, wt: rnd(this.waveT),
       s: this.ships.map(s => [s.id, rnd(s.x), rnd(s.y), rnd(s.vx), rnd(s.vy), rnd(s.a, 100), rnd(s.hp), (s.alive ? 1 : 0) | (s.th ? 2 : 0) | (s.heal ? 4 : 0) | (s.reveal > 0 ? 8 : 0) | (s.rv ? 16 : 0), rnd(s.shield), rnd(s.dd), s.kills, s.deaths, s.w[0].n, rnd(s.w[0].rl), s.w[1].n, rnd(s.w[1].rl), rnd(s.wait), rnd(s.inv), s.life]),
-      o: this.shots.filter(h => h.k.sync && !(h.k.stick && h.stuck && h.t - h.st > 0.4 && (h.id + this.snaps) % 24) /* liegende Minen nur ab und zu */ && (!h.k.pet || (h.id + this.snaps) % (h.k.slow ? 3 : 2) === 0)).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
+      o: this.shots.filter(h => h.k.sync && !(this.shots.length > 220 && !h.k.pet && (h.id + this.snaps) % 2) && !(h.k.stick && h.stuck && h.t - h.st > 0.4 && (h.id + this.snaps) % 24) /* liegende Minen nur ab und zu */ && (!h.k.pet || (h.id + this.snaps) % (h.k.slow ? 3 : 2) === 0)).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
     };
   }
 
