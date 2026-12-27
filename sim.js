@@ -366,7 +366,7 @@ class Game {
             const hx = w.solid(h.x, oy), hy = w.solid(ox, h.y); h.x = ox; h.y = oy;
             if (k.stick) {
               let nx = 0, ny = 0; for (let j = 0; j < 14; j++) if (w.solid(ox + Game.cos[j] * 7, oy + Game.sin[j] * 7)) { nx -= Game.cos[j]; ny -= Game.sin[j]; }
-              const l = Math.hypot(nx, ny) || 1; h.nx = nx / l; h.ny = ny / l || -1; h.stuck = true; h.vx = h.vy = 0; h.a = Math.atan2(h.ny, h.nx); gone = true; break;
+              const l = Math.hypot(nx, ny) || 1; h.nx = nx / l; h.ny = ny / l || -1; h.stuck = true; h.st = h.t; h.vx = h.vy = 0; h.a = Math.atan2(h.ny, h.nx); gone = true; break;
             }
             if (hx) h.vx *= -k.bounce; if (hy) h.vy *= -k.bounce; if (!hx && !hy) { h.vx *= -k.bounce; h.vy *= -k.bounce; }
             h.vx *= 0.96; h.vy *= 0.96; h.a = Math.atan2(h.vy, h.vx); if (sp > 60) this.fx.push(['p', h.x, h.y]); break;
@@ -571,7 +571,7 @@ class Game {
     return {
       k: 's', t: rnd(this.t, 100), w: rnd(Math.max(0, this.wait), 100), b: this.outBase, e: this.out.slice(0, 70), l: this.lives, wt: rnd(this.waveT),
       s: this.ships.map(s => [s.id, rnd(s.x), rnd(s.y), rnd(s.vx), rnd(s.vy), rnd(s.a, 100), rnd(s.hp), (s.alive ? 1 : 0) | (s.th ? 2 : 0) | (s.heal ? 4 : 0) | (s.reveal > 0 ? 8 : 0) | (s.rv ? 16 : 0), rnd(s.shield), rnd(s.dd), s.kills, s.deaths, s.w[0].n, rnd(s.w[0].rl), s.w[1].n, rnd(s.w[1].rl), rnd(s.wait), rnd(s.inv), s.life]),
-      o: this.shots.filter(h => h.k.sync && (!h.k.pet || (h.id + this.snaps) % (h.k.slow ? 3 : 2) === 0)).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
+      o: this.shots.filter(h => h.k.sync && !(h.k.stick && h.stuck && h.t - h.st > 0.4 && (h.id + this.snaps) % 24) /* liegende Minen nur ab und zu */ && (!h.k.pet || (h.id + this.snaps) % (h.k.slow ? 3 : 2) === 0)).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
     };
   }
 

@@ -62,8 +62,10 @@ function gunPower(g, q = 1) { /* q = Anteil des Schadens, der gelten soll */
   let hit = dmg + sd * Math.min(0.95, 0.45 + sr / 130) + g.burst * (dmg * 0.35 + sd * 0.4 * (0.3 + sr / 340)) * 1.05 + brand + Math.abs(g.push) * 0.004;
   if (g.stick) { hit = (sd * (0.3 + sr / 170) + g.burst * sd * 0.1 + brand) * Math.sqrt(g.prox / 46); p = 0.5; }
   if (g.slot === 'main') p /= 1 + Math.abs(g.push) / 450;
-  const main = g.slot === 'main', sec = main ? g.n * rate : g.n * g.ammo / (g.ammo / rate + g.rl);
-  let v = hit * p * (g.stick ? 1 : reach) * sec * (g.eff === 'erde' ? 0.4 : 1) + Math.min(60, sec) * g.ex * g.ex * 0.0035 + petPower(g, q, sec); if (g.eff === 'blitz') v += main ? 9 : 3;
+  const main = g.slot === 'main', all = main ? g.n * rate : g.n * g.ammo / (g.ammo / rate + g.rl);
+  /* Viele Minen gehen zusammen hoch und treffen oft niemanden: gemessen wächst die Wirkung nur mit der 0,38. Potenz */
+  const sec = g.stick ? 0.62 * Math.pow(all / 0.62, 0.38) * (main ? 1.3 : 1) : all;
+  let v = hit * p * (g.stick ? 1 : reach) * sec * (g.eff === 'erde' ? 0.4 : 1) + Math.min(60, sec) * g.ex * g.ex * 0.0035 + petPower(g, q, g.stick ? sec * 0.5 : sec); if (g.eff === 'blitz') v += main ? 9 : 3;
   return Math.max(1, Math.round(v / (main ? 43 : 16) * 100));
 }
 
@@ -80,12 +82,21 @@ function fairShare(g) {
   if (gunPower(g) <= 102) return 1; let a = 0.03, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (gunPower(g, m) > 100) b = m; else a = m; } return a;
 }
 
+/* Wie viele Geschosse einer Waffe gleichzeitig da sein dürfen. Minen: alles, was in ihren 30 s gelegt wird, mindestens
+   ein ganzes Magazin. Sucher und Bohrer: alles, was gerade fliegt. Darüber weicht das älteste. */
+const MINES = 120;
+function shotCap(g) {
+  const rate = g.slot === 'main' ? g.n / g.iv : g.n * g.ammo / (g.ammo * g.iv + g.rl);
+  if (g.stick) return clamp(Math.ceil(Math.max(g.slot === 'main' ? 0 : g.n * g.ammo, rate * 30)), 14, MINES);
+  return g.home || g.dig ? clamp(Math.ceil(g.n / g.iv * Math.min(g.life, 2.5)), 14, 60) : 80;
+}
+
 /* Trägt eine eigene Waffe in die Tabellen eines Spiels ein */
 function addGun(G, key, g, fair) {
   const q = fair ? fairShare(g) : 1, z = g.size / 100, sr = g.sr || (g.push || g.eff === 'blitz' ? 30 : 0), look = { own: g, fx: key, name: g.name };
   const dirt = g.eff === 'erde' ? Math.max(12, g.ex) : 0, base = { ...look, g: g.g / 150, r: 2 + 2.2 * z, bounce: g.bounce / 100, eff: g.eff, dirt };
   G.kinds[key] = { ...base, life: g.stick ? 30 : g.life, dmg: g.stick ? 0 : g.dmg * q, ex: dirt ? 0 : g.ex, sr, sd: g.sd * q, push: g.push, burst: g.burst, drag: g.drag, wave: g.wave / 57.3, home: g.home, dig: g.dig ? Math.max(5, g.dig) : 0,
-    acc: g.acc || g.home ? Math.max(1, g.acc) : 0, vmax: Math.min(950, g.spd + g.acc * 1.3) + 1, nest: !!g.pet, sync: g.home > 0 || !!g.stick, cap: g.home || g.dig || g.stick ? 14 : 80 };
+    acc: g.acc || g.home ? Math.max(1, g.acc) : 0, vmax: Math.min(950, g.spd + g.acc * 1.3) + 1, nest: !!g.pet, sync: g.home > 0 || !!g.stick, cap: shotCap(g) };
   if (g.stick) Object.assign(G.kinds[key], { stick: true, arm: 0.6, prox: g.prox, hp: 8, bounce: 0, dig: 0 });
   if (g.burst) G.kinds[key + '~'] = { ...base, g: 1, life: 1.5, r: 1.6 + 1.3 * z, dmg: g.dmg * 0.35 * q, ex: dirt ? 0 : Math.min(18, g.ex * 0.5), sr: g.sr * 0.5, sd: g.sd * 0.4 * q, push: g.push * 0.3, eff: '', dirt: 0, small: true, cap: 80 };
   if (g.eff === 'brand') G.kinds[key + '^'] = { ...SHOTS.feuer, burn: SHOTS.feuer.burn * q, as: 'feuer', name: g.name, small: true };

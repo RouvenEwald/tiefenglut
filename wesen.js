@@ -8,7 +8,10 @@ Object.assign(Game.prototype, {
   hatch(h, x, y) {
     const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k) return; const mine = this.shots.filter(q => q.kind === kind && q.o === h.o); let free = k.cap - mine.length;
     for (let i = 0; i < k.litter; i++) {
-      if (free > 0) free--; else { const q = mine.shift(); if (!q || q.t < 1.5) return; this.emit(['R', q.id]); }
+      if (free > 0) free--; else { const q = k.pet === 'sand' ? null : mine.shift();
+        /* zu viele Körner unterwegs: Der Rest liegt sofort als Haufen da, damit jeder Treffer Sand hinterlässt */
+        if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(24, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); return; }
+        if (!q || q.t < 1.5) return; this.emit(['R', q.id]); }
       const drop = k.pet === 'schleim' || k.pet === 'sand', still = k.pet === 'turm' && !i, a = R() * 6.283, v = still ? 0 : (drop ? 30 + R() * 110 : 40 + R() * 80);
       this.shoot(kind, h, x + (drop ? (R() - 0.5) * 10 : 0), y + (drop ? (R() - 0.5) * 10 : 0), Math.cos(a) * v, Math.sin(a) * v - (drop ? 30 : 20), k.life * (drop ? 0.75 + R() * 0.5 : 1));
     }
