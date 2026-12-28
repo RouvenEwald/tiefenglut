@@ -175,7 +175,7 @@ p{margin:0}
     <dt>Fels</dt><dd>Lässt sich wegschießen. Harte Aufpraller kosten Hülle.</dd>
     <dt>Plattform</dt><dd>Sanft landen und stehen bleiben repariert dein Schiff. Grüne Funken zeigen es an.</dd>
     <dt>Kisten</dt><dd>Bringen Reparatur, Munition, Schild oder Doppelschaden.</dd>
-    <dt>Editor</dt><dd>Baue eigene Waffen und Welten mit Reglern, Zufall oder dem Finger. Im Reiter „Wesen“ lässt eine Waffe Geschütztürme, Glibber, Würmer und anderes zurück, das von selbst weitermacht. Welten gibt es von klein bis gigantisch. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
+    <dt>Editor</dt><dd>Baue eigene Waffen und Welten mit Reglern, Zufall oder dem Finger. Im Reiter „Wesen“ lässt eine Waffe Geschütztürme, Glibber, Würmer und anderes zurück, das von selbst weitermacht. Welten gibt es von klein bis gigantisch. Tippe auf das i neben einem Regler, um zu lesen, was er macht. Beim Malen schieben und zoomen zwei Finger die Karte.</dd>
     <dt>Vollbild</dt><dd>In Safari auf Teilen tippen und „Zum Home-Bildschirm“ wählen. Von dort startet das Spiel ohne Adressleiste. Quer spielt es sich am besten.</dd>
   </dl></div>
 </section>
@@ -196,6 +196,9 @@ p{margin:0}
 #sliders{display:grid;gap:6px}
 .sl{display:grid;grid-template-columns:1fr auto;align-items:baseline;font-weight:700}
 .sl output{color:var(--gold);font-weight:700}
+.sl span{display:flex;align-items:center;gap:10px}.lab .ib{margin-left:10px;vertical-align:-4px}
+.ib{position:relative;flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--dim);color:var(--dim);font-weight:700;font-size:14px;line-height:1;padding:0;display:inline-grid;place-items:center}.ib::after{content:'';position:absolute;inset:-11px}.ib[aria-expanded=true]{background:var(--gold);border-color:var(--gold);color:#1d1420}
+.inf{background:var(--panel);border-radius:7px;padding:10px 12px;font-size:15px;line-height:1.4;font-weight:500}.sl+.inf{margin-top:-6px}.lab+.inf{margin-bottom:10px}
 input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:var(--glut);touch-action:pan-y}
 @media (orientation:landscape) and (max-height:560px){#einst{grid-template:auto minmax(0,1fr)/minmax(0,1.15fr) minmax(0,1fr)}#einst .top{grid-column:1/-1}#try-box{grid-column:1;grid-row:2}#o-form{grid-column:2;grid-row:2}}
 #edit{position:fixed;inset:0;background:#241828;touch-action:none;overflow:hidden}
@@ -306,18 +309,19 @@ input[type=range]{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=14"></script>
-<script src="welt.js?v=14"></script>
-<script src="waffen.js?v=14"></script>
-<script src="world.js?v=14"></script>
-<script src="sim.js?v=14"></script>
-<script src="wesen.js?v=14"></script>
-<script src="audio.js?v=14"></script>
-<script src="render.js?v=14"></script>
-<script src="controls.js?v=14"></script>
-<script src="editor.js?v=14"></script>
-<script src="waffeneditor.js?v=14"></script>
-<script src="net.js?v=14"></script>
-<script src="main.js?v=14"></script>
+<script src="data.js?v=15"></script>
+<script src="welt.js?v=15"></script>
+<script src="waffen.js?v=15"></script>
+<script src="world.js?v=15"></script>
+<script src="sim.js?v=15"></script>
+<script src="wesen.js?v=15"></script>
+<script src="audio.js?v=15"></script>
+<script src="render.js?v=15"></script>
+<script src="hilfe.js?v=15"></script>
+<script src="controls.js?v=15"></script>
+<script src="editor.js?v=15"></script>
+<script src="waffeneditor.js?v=15"></script>
+<script src="net.js?v=15"></script>
+<script src="main.js?v=15"></script>
 </body>
 </html>

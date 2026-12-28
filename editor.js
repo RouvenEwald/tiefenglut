@@ -57,12 +57,12 @@ class Editor {
     const P = this.$('w-panel'), s = this.s; P.textContent = '';
     const el = (tag, cls, txt, par = P) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.append(e); return e; };
     const btn = (txt, fn, cls = 'btn', par) => { const b = el('button', cls, txt, par); b.onclick = () => { this.on.click(); fn(); }; return b; };
-    const slider = (name, get, set, a, b, st, unit, live = true) => {
+    const slider = (name, get, set, a, b, st, unit, live = true, k = '') => {
       const l = el('label', 'sl'); el('span', '', name, l); const o = el('output', '', '', l), i = el('input', '', null, l); i.type = 'range'; i.min = a; i.max = b; i.step = st; i.value = get(); const say = () => { o.textContent = i.value + unit; }; say(); let held = false;
-      i.oninput = () => { if (!held && live) { this.mark(); held = true; } set(+i.value); say(); if (live) this.later(); }; i.onchange = () => { held = false; }; return i;
+      i.oninput = () => { if (!held && live) { this.mark(); held = true; } set(+i.value); say(); if (live) this.later(); }; i.onchange = () => { held = false; }; i.setAttribute('aria-label', name); if (k) hilfe(l.firstChild, l, 'world', k, name); return i;
     };
     const seg = (name, list, get, set) => { const d = el('div'); el('div', 'lab', name, d); const g = el('div', 'seg', null, d); for (const [v, t] of list) { const b = btn(t, () => { this.mark(); set(v); this.panel(); this.build(); }, '', g); b.setAttribute('aria-pressed', get() === v); } };
-    const key = k => { const [n, a, b, st, u] = WSL[k]; slider(n, () => s[k], v => { s[k] = v; }, a, b, st, u); };
+    const key = k => { const [n, a, b, st, u] = WSL[k]; slider(n, () => s[k], v => { s[k] = v; }, a, b, st, u, true, k); };
     const change = f => { this.mark(); f(); this.panel(); this.build(); };
     if (this.tab === 0) {
       const two = el('div', 'two'); btn('Neu würfeln', () => change(() => { s.seed = Math.random() * 4294967295 >>> 0; }), 'btn', two); btn('Alles zufällig', () => this.random(), 'btn hot', two);
@@ -71,7 +71,7 @@ class Editor {
       if (s.lay === 'massiv') el('p', 'dim', 'Voller Fels. Grab deine Gänge unter „Malen“ selbst.');
     } else if (this.tab === 1) {
       const two = el('div', 'two'); btn('Zufällig mischen', () => change(() => rollMats(s)), 'btn hot', two); btn('Nur Fels', () => change(() => { s.mats = {}; }), 'btn', two);
-      for (const m of MATS) if (m) { const i = slider(m.name, () => s.mats[m.id] || 0, v => { if (v) s.mats[m.id] = v; else delete s.mats[m.id]; }, 0, m.max, 1, ' %'), t = i.parentNode.firstChild; t.textContent = ''; const w = el('i', 'sw', null, t); w.style.background = m.col[m.id === 7 ? 2 : 1]; t.append(m.name); el('small', '', m.info, t); }
+      for (const m of MATS) if (m) { const i = slider(m.name, () => s.mats[m.id] || 0, v => { if (v) s.mats[m.id] = v; else delete s.mats[m.id]; }, 0, m.max, 1, ' %'), t = i.parentNode.firstChild; t.textContent = ''; const w = el('i', 'sw', null, t); w.style.background = m.col[m.id === 7 ? 2 : 1]; t.append(m.name); el('small', '', m.info, t); hilfe(t, i.parentNode, 'world', 'm' + m.id, m.name); }
       key('vein');
     } else if (this.tab === 2) {
       btn('Zufälliger Stil', () => change(() => rollStyle(s)), 'btn hot');
@@ -80,7 +80,7 @@ class Editor {
       el('p', 'dim', 'Schmuck siehst du erst im Testflug.');
     } else {
       const g = el('div', 'tools'); for (const t of TOOLS) { const b = btn('', () => { this.tool = t.id; this.panel(); }, '', g); b.setAttribute('aria-pressed', this.tool === t.id); const w = el('i', 'sw', null, b); w.style.background = t.col; b.append(t.name); }
-      if (this.tool !== 'pad') slider('Pinsel', () => this.brush, v => { this.brush = v; this.kick(); }, 8, Math.round(75 * this.k) * 2, 2, '', false); else el('p', 'dim', 'Antippen setzt einen Platz, nochmal antippen entfernt ihn. Ohne eigene Plätze sucht das Spiel selbst welche.');
+      if (this.tool !== 'pad') slider('Pinsel', () => this.brush, v => { this.brush = v; this.kick(); }, 8, Math.round(75 * this.k) * 2, 2, '', false, 'brush'); else el('p', 'dim', 'Antippen setzt einen Platz, nochmal antippen entfernt ihn. Ohne eigene Plätze sucht das Spiel selbst welche.');
       const r = el('div', 'two three'); btn('Ganze Karte', () => { this.fit(); this.kick(); }, 'btn', r); btn('Gemaltes weg', () => change(() => { s.paint = []; s.pads = []; }), 'btn', r);
     }
   }

@@ -295,7 +295,7 @@
       const spin = opt.mode === 'klassisch' || opt.mode === 'gyro' && opt.gy === 'dreht'; if (only && !only.split(' ').includes(opt.mode) || k === 'curve' && !spin || k === 'rt' && !opt.rev) continue; const max = k === 'turn' && !spin ? 100 : b;
       const l = document.createElement('label'); l.className = 'sl'; l.innerHTML = `<span>${name}</span><output></output><input type="range" id="o-${k}" min="${a}" max="${max}" step="${st}">`;
       const i = l.lastChild, out = l.children[1], say = () => { out.textContent = String(+(+i.value).toFixed(2)).replace('.', ',') + unit; }; i.value = opt[k]; say();
-      i.oninput = () => { opt[k] = +i.value; say(); ctl.layout(); saveOpt(); }; f.append(l);
+      i.oninput = () => { opt[k] = +i.value; say(); ctl.layout(); saveOpt(); }; f.append(l); i.setAttribute('aria-label', name); hilfe(l.firstChild, l, 'steer', k, name);
     }
     for (const b of $('o-rev').querySelectorAll('button')) pressed(b, (b.dataset.v === '1') === opt.rev); $('o-revt').textContent = opt.rev ? byId(STEER, opt.mode).rev : '';
     $('o-gyro').hidden = opt.mode !== 'gyro'; for (const b of $('o-gy').children) pressed(b, b.dataset.v === opt.gy); pressed($('o-flip'), opt.flip);
