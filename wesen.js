@@ -4,14 +4,14 @@
    Der Gastgeber rechnet, der Gast bekommt Ort und Tempo und führt die Bewegung dazwischen fort. */
 
 Object.assign(Game.prototype, {
-  /* Aussetzen am Einschlag. Ist die Höchstzahl erreicht, weicht das älteste, aber nur wenn es schon etwas getan hat */
+  /* Aussetzen am Einschlag. Jedes Geschoss setzt aus. Ist die Höchstzahl erreicht, weicht das älteste (eine Wurzel bleibt dann als Fels stehen) */
   hatch(h, x, y) {
-    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, LIVEPETS - (this.pets && this.pets[h.o] || 0)); const mine = free < k.litter ? this.shots.filter(q => q.kind === kind && q.o === h.o) : [];
+    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, LIVEPETS - (this.pets && this.pets[h.o] || 0)); const own = free < k.litter ? this.shots.filter(q => q.k.pet && q.o === h.o) : [], mine = own.filter(q => q.kind === kind); if (!mine.length) mine.push(...own);
     for (let i = 0; i < k.litter; i++) {
       if (free > 0) free--; else { const q = k.pet === 'sand' ? null : mine.shift();
         /* zu viele Körner unterwegs: Der Rest liegt sofort als Haufen da, damit jeder Treffer Sand hinterlässt */
         if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(40, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); return; }
-        if (!q || q.t < 1.5) return; this.emit(['R', q.id]); }
+        if (!q) return; this.emit(['R', q.id]); }
       const drop = k.pet === 'schleim' || k.pet === 'sand', still = k.pet === 'turm' && !i, a = R() * 6.283, v = still ? 0 : (drop ? 30 + R() * 110 : 40 + R() * 80);
       this.shoot(kind, h, x + (drop ? (R() - 0.5) * 10 : 0), y + (drop ? (R() - 0.5) * 10 : 0), Math.cos(a) * v, Math.sin(a) * v - (drop ? 30 : 20), k.life * (drop ? 0.75 + R() * 0.5 : 1));
     }
@@ -179,7 +179,9 @@ Object.assign(Game.prototype, {
 
   pet_wucher(h, k, w, R) {
     const o = this.prey(h); let want = h.a;
-    if (h.t < 0.1) h.a = o ? Math.atan2(o.y - h.y, o.x - h.x) : -1.57 + (R() - 0.5) * 2; else if (o) { const [x, y] = this.route(h, o); want = Math.atan2(y - h.y, x - h.x); }
+    /* erst aus dem Fels heraus, dann zum Gegner. Jede Wurzel nimmt einen etwas anderen Weg, sonst sehen mehrere wie eine aus */
+    if (h.off == null) { const q = this.norm(h.x, h.y, 12); h.off = (R() - 0.5) * 2.2; h.a = (q ? Math.atan2(q[1], q[0]) : o ? Math.atan2(o.y - h.y, o.x - h.x) : -1.57) + h.off; }
+    else if (o && h.t > 0.25) { const [x, y] = this.route(h, o); want = Math.atan2(y - h.y, x - h.x) + h.off * clamp((Math.hypot(o.x - h.x, o.y - h.y) - 50) / 130, 0, 1); }
     const hard = isHard(w.solid(h.x + Math.cos(h.a) * 12, h.y + Math.sin(h.a) * 12)); h.a += (hard ? 5 : clamp(angDiff(want, h.a) * 3, -4.5, 4.5) * Math.max(1, k.v / 110) + Math.sin(h.t * 6 + h.ph) * 2.2) * DT;
     const at = o && Math.hypot(o.x - h.x, o.y - h.y) < o.r + k.r + 2, v = at ? Math.max(15, Math.hypot(o.vx, o.vy) * 0.9) : k.v, x = h.x + Math.cos(h.a) * v * DT, y = h.y + Math.sin(h.a) * v * DT; h.vx = h.vy = 0; if (!isHard(w.solid(x, y))) { h.vx = Math.cos(h.a) * v; h.vy = Math.sin(h.a) * v; h.x = x; h.y = y; } /* am Schiff schlingt sie sich fest */
     const far = (h.x - (h.lx ?? 1e9)) ** 2 + (h.y - (h.ly ?? 1e9)) ** 2, r = (4.5 + 2.5 * (1 - h.t / h.life)) * k.z;

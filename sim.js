@@ -47,6 +47,22 @@ class Game {
     if (!this.linked) return;
     this.out.push(e);
     if ((e[0] === 'X' && e[3] > 0 || e[0] === 'C' || e[0] === 'D') && this.cut) /* nur was den Fels wirklich verändert hat */ this.carves.push(e[0] === 'X' ? ['C', e[1], e[2], e[3]] : e);
+    if (this.carves.length > (this.carveMax || 5000)) { this.squeeze(); this.carveMax = Math.max(5000, this.carves.length * 1.5); }
+  }
+
+  /* Liste der Fels-Änderungen kürzen: Von hinten gelesen zählt nur, was nicht später ganz überdeckt wurde */
+  squeeze() {
+    if (this.world.mat) return; /* verschieden harte Stoffe: Krater sind dort nicht rund */
+    const Z = 6, w = Math.ceil(this.world.W / Z) + 1, done = new Uint8Array(w * (Math.ceil(this.world.H / Z) + 1)), keep = [];
+    for (let i = this.carves.length - 1; i >= 0; i--) {
+      const e = this.carves[i], [, x, y, r] = e, a = Math.max(0, (x - r) / Z | 0), b = Math.min(w - 1, (x + r) / Z | 0), c = Math.max(0, (y - r) / Z | 0), d = Math.min(done.length / w - 1, (y + r) / Z | 0); let need = false;
+      for (let q = c; q <= d; q++) for (let p = a; p <= b; p++) {
+        if (done[q * w + p]) continue; const X = Math.max(p * Z - x, x - p * Z - Z + 1, 0), Y = Math.max(q * Z - y, y - q * Z - Z + 1, 0); if (X * X + Y * Y > r * r) continue;
+        need = true; const f = Math.max(Math.abs(p * Z - x), Math.abs(p * Z + Z - 1 - x)), g = Math.max(Math.abs(q * Z - y), Math.abs(q * Z + Z - 1 - y)); if (f * f + g * g <= r * r) done[q * w + p] = 1;
+      }
+      if (need) keep.push(e);
+    }
+    this.carves = keep.reverse();
   }
 
   apply(e) {

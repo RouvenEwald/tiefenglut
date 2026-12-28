@@ -124,7 +124,9 @@ class GunEditor {
     else if (this.tab === 3) {
       const d = el('div'); el('div', 'lab', 'Das bleibt nach dem Treffer zurück', d); const g = el('div', 'seg', null, d); for (const id in PETS) btn(PETS[id].name, () => change(() => setPet(s, id)), '', g).setAttribute('aria-pressed', s.pet === id);
       const P = PETS[s.pet]; el('p', 'dim', P.info || 'Such dir etwas aus: Es lebt nach dem Einschlag weiter, läuft, fließt, wächst oder schießt.');
-      if (s.pet) { for (const k of P.keys) key(k, (P.lab || {})[k] || GSL[k][0], k === 'pn' ? P.lim[0] : k === 'pm' ? P.lim[1] : 0); el('p', 'dim', 'Die Farben kommen aus dem Reiter „Aussehen“.' + (P.keys.includes('ph') ? ' Gegner können es abschießen.' : '')); }
+      if (s.pet) { for (const k of P.keys) key(k, (P.lab || {})[k] || GSL[k][0], k === 'pn' ? P.lim[0] : k === 'pm' ? P.lim[1] : 0);
+        if (P.keys.includes('pm')) { const p = el('p', 'dim'), say = () => { const f = fixGun(s), n = petCap(f) / P.mul | 0; p.hidden = n <= f.pm; p.textContent = `Jedes Geschoss setzt etwas aus. Dafür dürfen es bei dieser Waffe ${n} gleichzeitig sein, danach weicht das älteste.`; }; say(); this.outs.push(say); }
+        el('p', 'dim', 'Die Farben kommen aus dem Reiter „Aussehen“.' + (P.keys.includes('ph') ? ' Gegner können es abschießen.' : '')); }
     } else {
       btn('Zufälliges Aussehen', () => change(() => rollLook(s)), 'btn hot'); seg('Form', FORMS, 'form'); color('Farbe', 'c1'); color('Leuchtfarbe', 'c2'); key('size'); key('glow'); seg('Spur', TRAILS, 'trail'); seg('Einschlag', IMPS, 'look'); key('imp'); seg('Klang', SNDS, 'snd'); key('pitch');
     }

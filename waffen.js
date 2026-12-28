@@ -19,11 +19,15 @@ const PETS = {
   krabbler: { name: 'Krabbler', info: 'Eine Mine auf Beinen: läuft zum Gegner, springt und explodiert.', lim: [8, 20], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], lab: { pd: 'Explosionsschaden' }, def: { pn: 2, pm: 4, pl: 14, ph: 8, pv: 110, pr: 300, pd: 18, pz: 100 }, val: [1, 1.5] },
   schwarm: { name: 'Mückenschwarm', info: 'Fliegt dem Gegner durch die Höhle nach und sticht. Ohne Ziel kreist er um dich.', lim: [6, 16], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 2, pl: 12, ph: 12, pv: 120, pr: 340, pd: 7, pz: 100 }, val: [1.38, 1.7] },
   wurm: { name: 'Wühlwurm', info: 'Frisst sich quer durch den Fels zum Gegner und hinterlässt Gänge.', lim: [4, 8], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 1, pl: 12, ph: 30, pv: 110, pr: 420, pd: 14, pz: 100 }, val: [1.2, 2.2] },
-  schleim: { name: 'Fließschleim', info: 'Läuft an Wänden herunter, tropft von der Decke und sammelt sich in Pfützen. Verätzt und bremst.', lim: [8, 14], mul: 5, keys: ['pn', 'pm', 'pl', 'pv', 'pd', 'pz'], lab: { pv: 'Fließtempo', pn: 'Menge je Treffer', pz: 'Größe der Tropfen' }, def: { pn: 2, pm: 5, pl: 10, pv: 70, pd: 12, pz: 100 }, val: [1.06, 2.1] },
+  schleim: { name: 'Fließschleim', info: 'Läuft an Wänden herunter, tropft von der Decke und sammelt sich in Pfützen. Verätzt und bremst.', lim: [8, 14], mul: 5, keys: ['pn', 'pm', 'pl', 'pv', 'pd', 'pz'], lab: { pv: 'Fließtempo', pn: 'Menge je Treffer', pz: 'Größe der Tropfen' }, def: { pn: 2, pm: 5, pl: 10, pv: 70, pd: 12, pz: 100 }, val: [1.06, 1.4] },
   sand: { name: 'Rieselsand', info: 'Rieselt herab, rutscht den Hang hinunter und türmt sich zu neuem Boden auf.', lim: [12, 14], mul: 6, keys: ['pn', 'pd', 'pz'], lab: { pd: 'Schaden je Körnchen', pn: 'Menge je Treffer', pz: 'Größe der Körner' }, def: { pn: 3, pm: 14, pl: 9, pd: 2, pz: 100 }, val: [0.95, 0.47] },
-  wucher: { name: 'Wucherwurzel', info: 'Wächst auf den Gegner zu, verzweigt sich und lässt festen Boden stehen.', lim: [6, 12], mul: 1, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'pd', 'pz'], lab: { pl: 'Wächst', pz: 'Dicke', pv: 'Wuchstempo' }, def: { pn: 1, pm: 4, pl: 5, pv: 90, pr: 360, pd: 10, pz: 100 }, val: [2.1, 1.4] }
+  wucher: { name: 'Wucherwurzel', info: 'Wächst auf den Gegner zu, verzweigt sich und lässt festen Boden stehen.', lim: [6, 12], mul: 1, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'pd', 'pz'], lab: { pl: 'Wächst', pz: 'Dicke', pv: 'Wuchstempo' }, def: { pn: 1, pm: 4, pl: 5, pv: 90, pr: 360, pd: 10, pz: 100 }, val: [2.1, 2.9] }
 };
-const petCap = g => PETS[g.pet].mul * g.pm;
+/* Jedes Geschoss soll sein Wesen aussetzen und das soll etwa 2 s Zeit haben. So viele Schüsse müssen dafür nebeneinander Platz haben */
+const PETMAX = 110, petShots = g => { const k = Math.ceil(Math.min(2, g.pl) / g.iv); return Math.max(1, g.slot === 'main' ? Math.min(k, g.stick ? 10 : 40) : g.stick ? g.ammo : Math.min(k, g.ammo)); };
+const petNeed = g => g.n * g.pn * petShots(g), petCap = g => Math.min(PETMAX, Math.max(g.pm, petNeed(g)) * PETS[g.pet].mul);
+/* Teile je Treffer. Reicht der Platz nicht, bekommt jedes Geschoss weniger, aber mindestens eins */
+const petLitter = g => { const l = g.pn * PETS[g.pet].mul; return g.pet === 'sand' ? l : Math.max(1, Math.min(l, Math.floor(PETMAX / (g.n * petShots(g))))); };
 function setPet(g, id) { g.pet = PETS[id] ? id : ''; if (id) Object.assign(g, PETS[id].def); }
 const PATS = [['streu', 'Zufällig'], ['facher', 'Fächer'], ['neben', 'Nebeneinander'], ['rund', 'Rundum']];
 const EFFS = [['', 'Ohne'], ['brand', 'Flammen'], ['blitz', 'Lähmung'], ['erde', 'Baut Erde']];
@@ -71,9 +75,11 @@ function gunPower(g, q = 1) { /* q = Anteil des Schadens, der gelten soll */
 
 /* Beitrag der Wesen: wie viele gleichzeitig leben, was sie anrichten können und wie oft sie dazu kommen */
 function petPower(g, q, sec) {
-  if (!g.pet) return 0; const P = PETS[g.pet], cap = petCap(g), rate = sec * g.pn * P.mul, live = Math.min(cap, rate * g.pl), d = g.pd * q, tough = 0.75 + 0.25 * Math.min(2, g.ph / P.def.ph || 1), run = Math.pow(g.pv / (P.def.pv || g.pv), 0.15) * Math.pow(g.pr / (P.def.pr || g.pr), 0.12), big = Math.pow(g.pz / 100, 0.4);
-  const work = g.pet === 'turm' ? live * d / g.pt * Math.pow(g.pr / 290, 0.3) * tough : g.pet === 'krabbler' ? Math.min(rate, cap / 4) * d * run * tough : g.pet === 'sand' ? rate * d : g.pet === 'schleim' ? Math.sqrt(live / 25) * d * big : Math.pow(live, g.pet === 'wucher' ? 0.85 : 0.95) * d * run * tough * big;
-  return work * P.val[g.slot === 'main' ? 1 : 0];
+  if (!g.pet) return 0; const P = PETS[g.pet], cap = petCap(g), rate = sec * petLitter(g), live = Math.min(cap, rate * g.pl), d = g.pd * q, tough = 0.75 + 0.25 * Math.min(2, g.ph / P.def.ph || 1), run = Math.pow(g.pv / (P.def.pv || g.pv), 0.15) * Math.pow(g.pr / (P.def.pr || g.pr), 0.12), big = Math.pow(g.pz / 100, 0.4);
+  /* Von vielen auf einmal kommt nur ein Teil durch: ab dem Knick a wächst die Wirkung nur noch mit der Potenz e */
+  const main = g.slot === 'main', bend = (x, a, e) => x > a ? a * Math.pow(x / a, e) : x;
+  const work = g.pet === 'turm' ? live * d / g.pt * Math.pow(g.pr / 290, 0.3) * tough : g.pet === 'krabbler' ? (main ? bend(Math.min(rate, cap / 4), 3, 0.45) : Math.min(rate, cap / 4)) * d * run * tough : g.pet === 'sand' ? bend(rate, 6, 0.15) * d : g.pet === 'schleim' ? Math.pow(live / 25, 0.35) * d * big : (g.pet === 'wucher' ? bend(live, 0.7, 0.4) : Math.pow(main ? bend(live, 5, 0.6) : live, 0.95)) * d * run * tough * big;
+  return work * P.val[main ? 1 : 0];
 }
 
 /* Ausgleich: Anteil von Direkt-, Explosions- und Flammenschaden, mit dem die Waffe auf Stärke 100 kommt.
@@ -101,7 +107,7 @@ function addGun(G, key, g, fair) {
   if (g.burst) G.kinds[key + '~'] = { ...base, g: 1, life: 1.5, r: 1.6 + 1.3 * z, dmg: g.dmg * 0.35 * q, ex: dirt ? 0 : Math.min(18, g.ex * 0.5), sr: g.sr * 0.5, sd: g.sd * 0.4 * q, push: g.push * 0.3, eff: '', dirt: 0, small: true, cap: 160 };
   if (g.eff === 'brand') G.kinds[key + '^'] = { ...SHOTS.feuer, burn: SHOTS.feuer.burn * q, as: 'feuer', name: g.name, small: true };
   if (g.pet) {
-    const P = PETS[g.pet], pz = g.pz / 100, R = { turm: 8, glibber: 7, krabbler: 6, schwarm: 9, wurm: 6, schleim: 4.6, sand: 4, wucher: 5 }[g.pet], pet = G.kinds[key + '*'] = { ...look, fx: key + '*', quiet: true, small: g.pet !== 'krabbler', pet: g.pet, z: pz, r: R * pz, life: g.pl, hp: P.keys.includes('ph') ? g.ph : 0, v: g.pv, see: g.pr, beat: g.pt, dmg: g.pd * q, litter: g.pn * P.mul, cap: petCap(g), sync: true, slow: P.mul > 1 };
+    const P = PETS[g.pet], pz = g.pz / 100, R = { turm: 8, glibber: 7, krabbler: 6, schwarm: 9, wurm: 6, schleim: 4.6, sand: 4, wucher: 5 }[g.pet], pet = G.kinds[key + '*'] = { ...look, fx: key + '*', quiet: true, small: g.pet !== 'krabbler', pet: g.pet, z: pz, r: R * pz, life: g.pl, hp: P.keys.includes('ph') ? g.ph : 0, v: g.pv, see: g.pr, beat: g.pt, dmg: g.pd * q, litter: petLitter(g), cap: petCap(g), sync: true, slow: P.mul > 1 };
     if (g.pet === 'glibber') G.kinds[key + '*+'] = { ...pet, kid: true, z: pz * 0.62, r: R * pz * 0.62, hp: g.ph * 0.35, dmg: g.pd * q * 0.45, v: g.pv * 1.25 };
     if (g.pet === 'turm') G.kinds[key + '!'] = { ...look, small: true, quiet: true, pew: true, g: 0, life: Math.max(0.5, g.pr / 480), r: 3, dmg: g.pd * q, ex: 2, sr: 0, sd: 0, push: 0, burst: 0, eff: '', dirt: 0, bounce: 0, cap: 160 };
   }
