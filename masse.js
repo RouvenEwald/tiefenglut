@@ -5,15 +5,15 @@
    Dadurch entstehen Tropfen, Fäden und Pfützen von selbst, ohne dass man sie einzeln programmieren muss.
    Schaum: ruhende Blasen, die sich an freien Stellen vermehren, bis die größte Masse erreicht ist. */
 
-const PA = new Int16Array(13000), PB = new Int16Array(13000), PQ = new Float32Array(13000), PX = new Float32Array(13000), PY = new Float32Array(13000);
+const PAIRS = 40000, PA = new Int16Array(PAIRS), PB = new Int16Array(PAIRS), PQ = new Float32Array(PAIRS), PX = new Float32Array(PAIRS), PY = new Float32Array(PAIRS);
 
 Object.assign(Game.prototype, {
   /* Ein Schritt für allen Schleim einer Waffe */
   ooze(L) {
-    L = L.filter(h => !h.dead); const N = L.length; if (!N) return;
+    L = L.filter(h => !h.dead).sort((a, b) => a.x - b.x); /* nach x sortiert: Nachbarn stehen nah beieinander, auch bei Hunderten schnell */ const N = L.length; if (!N) return;
     const w = this.world, k = L[0].k, r = k.r, H = r * 3, tough = k.thick, g = GRAV * this.lv.g * 1.7, glide = g / k.v, R = Math.random; let n = 0;
     for (const h of L) { h.vy += g * DT * (h.hold2 ? 0.12 : 1); if (this.lv.liquid && h.y > w.liquidY) { h.vx *= 1 - 2 * DT; h.vy = h.vy * (1 - 2 * DT) - g * 0.6 * DT; } h.rho = h.near = h.sq = h.ux = h.uy = 0; }
-    for (let i = 0; i < N; i++) { const a = L[i]; for (let j = i + 1; j < N; j++) { const b = L[j], x = b.x - a.x; if (x > H || x < -H) continue; const y = b.y - a.y; if (y > H || y < -H) continue; const l = x * x + y * y; if (l >= H * H || n >= 13000) continue; const d = Math.sqrt(l) || 0.01; PA[n] = i; PB[n] = j; PQ[n] = 1 - d / H; PX[n] = l ? x / d : R() - 0.5; PY[n] = l ? y / d : R() - 0.5; n++; } }
+    for (let i = 0; i < N; i++) { const a = L[i]; for (let j = i + 1; j < N; j++) { const b = L[j], x = b.x - a.x; if (x > H) break; const y = b.y - a.y; if (y > H || y < -H) continue; const l = x * x + y * y; if (l >= H * H || n >= PAIRS) continue; const d = Math.sqrt(l) || 0.01; PA[n] = i; PB[n] = j; PQ[n] = 1 - d / H; PX[n] = l ? x / d : R() - 0.5; PY[n] = l ? y / d : R() - 0.5; n++; } }
     /* Zähigkeit: Nachbarn gleichen ihr Tempo an */
     for (let p = 0; p < n; p++) { const a = L[PA[p]], b = L[PB[p]], q = PQ[p], x = (b.vx - a.vx) * q, y = (b.vy - a.vy) * q; a.ux += x; a.uy += y; b.ux -= x; b.uy -= y; a.sq += q; b.sq += q; }
     const mix = 0.12 + 0.75 * tough; for (const h of L) { const f = mix / Math.max(1.2, h.sq); h.vx += h.ux * f; h.vy += h.uy * f; h.ox = h.x; h.oy = h.y; h.x += h.vx * DT; h.y += h.vy * DT; h.gx = h.x; h.gy = h.y; }
@@ -45,15 +45,17 @@ Object.assign(Game.prototype, {
   },
 
   /* Schaum: Keim fällt bis zum Fels, dann vermehrt er sich */
+  /* Blasen je Schaumberg, einmal je Schritt gezählt */
+  nests(key, L) { const C = this.nestC || (this.nestC = {}), c = C[key]; if (c && c.t === this.t) return c; const n = {}; let big = 0; for (const q of L) if (!q.dead && q.nest) { const m = n[q.nest] = (n[q.nest] || 0) + 1; if (m > (n[big] || 0)) big = q.nest; } return C[key] = { t: this.t, n, big }; },
   pet_schaum(h, k, w, R) {
-    if (!h.stuck) { if (h.t < 0.05 && this.norm(h.x, h.y, k.r + 7) || this.toss(h, 0.9)) { h.stuck = true; h.st = h.t; h.vx = h.vy = 0; h.nest = h.id; h.cd = 0.15; } return; }
+    if (!h.stuck) { if (h.t < 0.05 && this.norm(h.x, h.y, k.r + 7) || this.toss(h, 0.9)) { h.stuck = true; h.st = h.t; h.vx = h.vy = 0; h.nest = h.id; h.end = this.t + h.life - h.t; h.cd = 0.15; } return; }
     if (w.solid(h.x, h.y)) { this.emit(['R', h.id]); return; }
     for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r * 0.8) { if (s.foam !== this.t) { s.foam = this.t; this.bite(h, s); } if (s.inv <= 0) this.goo(s, k); break; }
     if ((h.cd -= DT) > 0 || this.jam) return;
-    const key = h.kind + '/' + h.o, L = this.kin[key] || [], gap = k.r * 1.42, wait = gap / k.v; let own = 0; for (const q of L) if (!q.dead && q.nest === h.nest) own++; const slow = wait * (1 + own / 3); h.cd = slow * (0.6 + R() * 0.8); /* der Rand schiebt sich gleichmäßig vor, sonst wäre er nach 3 s ausgewachsen */
+    const key = h.kind + '/' + h.o, L = this.kin[key] || [], gap = k.r * 1.42, wait = gap / k.v; const N = this.nests(key, L), own = N.n[h.nest] || 1; const slow = wait * (1 + Math.sqrt(own) * 1.4); h.cd = slow * (0.6 + R() * 0.8); /* der Rand schiebt sich vor, je größer, desto gemächlicher */
     let free = this.num[key] < k.cap && (this.mass[h.o] || 0) < MASSMAX, victim = null;
     if (!free) { /* voll: Ein kleiner Schaum darf noch wachsen, dafür schrumpft der größte */
-      const c = {}; for (const q of L) if (!q.dead && q.nest) c[q.nest] = (c[q.nest] || 0) + 1; const l = Object.keys(c).sort((a, b) => c[b] - c[a]), big = +l[0]; if (big === h.nest || c[h.nest] + 1 >= c[big]) { /* ausgewachsen: Er kriecht auf den Gegner zu, hinten fällt er zusammen */
+      const c = N.n, big = N.big; if (big === h.nest || c[h.nest] + 1 >= c[big]) { /* ausgewachsen: Er kriecht auf den Gegner zu, hinten fällt er zusammen */
         h.cd = 0.5 + R() * 0.6; const e = R() < 0.12 && this.prey(h); if (!e) return; const dh = Math.hypot(e.x - h.x, e.y - h.y); let far = dh + gap * 2;
         for (const q of L) if (!q.dead && q !== h && q.nest === h.nest) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < dh - gap * 1.5) return; if (d > far) { far = d; victim = q; } } if (!victim) return;
       } else for (const q of L) if (!q.dead && q.nest === big && (!victim || q.id > victim.id)) victim = q; if (!victim) return;
@@ -62,7 +64,7 @@ Object.assign(Game.prototype, {
     for (let i = 0; i < 6; i++) {
       const a = to && i < 4 ? Math.atan2(to[1] - h.y, to[0] - h.x) + (R() - 0.5) * (0.8 + i * 0.6) : R() * 6.283, x = h.x + Math.cos(a) * gap, y = h.y + Math.sin(a) * gap; if (w.solid(x, y) || w.solid((x + h.x) / 2, (y + h.y) / 2) || this.lv.liquid === 'lava' && y > w.liquidY - 4) continue;
       let ok = true; for (const q of L) if (!q.dead && q !== h && Math.abs(q.x - x) < k.r * 1.15 && Math.abs(q.y - y) < k.r * 1.15 && Math.hypot(q.x - x, q.y - y) < k.r * 1.15) { ok = false; break; } if (!ok) continue;
-      if (victim) this.emit(['R', victim.id]); this.shoot(h.kind, h, x, y, 0, 0, Math.max(0.3, h.life - h.t - R() * 0.25)); const b = this.shots[this.shots.length - 1]; b.stuck = true; b.st = -9; b.nest = h.nest; b.cd = slow * (0.6 + R() * 0.8); L.push(b); return;
+      if (victim) { N.n[victim.nest]--; this.emit(['R', victim.id]); } N.n[h.nest] = own + 1; this.shoot(h.kind, h, x, y, 0, 0, Math.max(0.3, h.end - this.t - R() * 3)); const b = this.shots[this.shots.length - 1]; b.stuck = true; b.st = -9; b.nest = h.nest; b.end = h.end; b.cd = slow * (0.6 + R() * 0.8); L.push(b); return;
     }
     h.cd = 0.4 + R() * 0.8; /* kein Platz: später wieder nachsehen, so wächst weggeschossener Schaum nach */
   }
@@ -96,7 +98,7 @@ function drawSlime(c, L, G, t, col) {
         const m = i < nx - 1 ? (V[0] > iso) + (V[1] > iso) + (V[2] > iso) + (V[3] > iso) : 0;
         if (m === 4) { if (run < 0) run = i; continue; } if (run >= 0) { P.rect(a + run * s, b + j * s, (i - run) * s, s); run = -1; } if (!m) continue;
         const cut = []; let first = true; const pt = (x, y) => { if (first) { P.moveTo(x, y); first = false; } else P.lineTo(x, y); };
-        for (let e = 0; e < 4; e++) { const f = (e + 1) % 4, A = V[e], B = V[f], x = a + (i + CX[e]) * s, y = b + (j + CY[e]) * s; if (A > iso) pt(x, y); if (A > iso !== B > iso) { const u = (iso - A) / (B - A), p = x + (CX[f] - CX[e]) * s * u, q = y + (CY[f] - CY[e]) * s * u; pt(p, q); cut.push(p, q); } } P.closePath();
+        for (let e = 0; e < 4; e++) { const f = (e + 1) % 4, A = V[e], B = V[f], x = a + (i + CX[e]) * s, y = b + (j + CY[e]) * s; if (A > iso) pt(x, y); if (A > iso !== B > iso) { const u = (iso - A) / (B - A), p = x + (CX[f] - CX[e]) * s * u, q = y + (CY[f] - CY[e]) * s * u; pt(p, q); cut.push(p, q); } } /* ohne closePath: füllen schließt von selbst, und closePath kostet im Browser bei langen Pfaden viel */
         if (edge) for (let e = 0; e + 3 < cut.length; e += 4) { const T = V[2] + V[3] - V[0] - V[1] > Math.abs(V[1] + V[2] - V[0] - V[3]) * 0.7 ? top : low; T.moveTo(cut[e], cut[e + 1]); T.lineTo(cut[e + 2], cut[e + 3]); }
       }
     }

@@ -6,16 +6,17 @@
 Object.assign(Game.prototype, {
   /* Aussetzen am Einschlag. Jedes Geschoss setzt aus. Ist die Höchstzahl erreicht, weicht das älteste (eine Wurzel bleibt dann als Fels stehen) */
   hatch(h, x, y) {
-    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, k.mass ? MASSMAX - (this.mass && this.mass[h.o] || 0) : LIVEPETS - (this.pets && this.pets[h.o] || 0)); const own = free < k.litter ? this.shots.filter(q => q.k.pet && !q.k.mass === !k.mass && q.o === h.o) : [], mine = own.filter(q => q.kind === kind); if (!mine.length) mine.push(...own); if (k.pet === 'schaum') mine.sort((a, b) => (a.nest || 1e9) - (b.nest || 1e9) || b.id - a.id); const wide = k.pet === 'schleim' ? k.r * 0.6 * Math.sqrt(k.litter) : 5;
+    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, k.mass ? MASSMAX - (this.mass && this.mass[h.o] || 0) : LIVEPETS - (this.pets && this.pets[h.o] || 0)); let own = free < k.litter ? this.shots.filter(q => q.k.pet && !q.k.mass === !k.mass && q.o === h.o) : [], mine = own.filter(q => q.kind === kind); if (!mine.length) mine.push(...own); if (k.pet === 'schaum') mine.sort((a, b) => (a.nest || 1e9) - (b.nest || 1e9) || b.id - a.id); else if (k.mass) { const S = this.ships.filter(s => s.alive && !s.bot), far = q => S.every(s => Math.abs(s.x - q.x) > 460 || Math.abs(s.y - q.y) > 300) ? 0 : 1; for (const q of mine) q.far = far(q); mine.sort((a, b) => a.far - b.far || a.id - b.id); } /* zuerst weicht, was niemand sieht */ if (k.mass && have < k.cap * 1.25) mine = mine.filter(q => q.life - q.t > 1.3); const fade = []; const wide = k.pet === 'schleim' ? k.r * 0.6 * Math.sqrt(k.litter) : 5;
     for (let i = 0; i < k.litter; i++) {
       if (free > 0) free--; else { const q = k.pet === 'sand' ? null : mine.shift();
         /* zu viele Körner unterwegs: Der Rest liegt sofort als Haufen da, damit jeder Treffer Sand hinterlässt */
         if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(40, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); return; }
-        if (!q) return; this.emit(['R', q.id]); }
+        if (!q) break; if (k.mass && have < k.cap * 1.25) fade.push(q.id); else this.emit(['R', q.id]); }
       const drop = k.pet === 'schleim' || k.pet === 'sand', still = k.pet === 'turm' && !i, a = R() * 6.283, v = still ? 0 : k.pet === 'schleim' ? R() * 45 : k.pet === 'schaum' && !i ? 0 : (drop ? 30 + R() * 110 : 40 + R() * 80);
       let px = x + (drop ? (R() - 0.5) * 2 * wide : 0), py = y + (drop ? (R() - 0.5) * 2 * wide : 0); if (drop && this.world.solid(px, py)) { px = x; py = y; }
       this.shoot(kind, h, px, py, Math.cos(a) * v, Math.sin(a) * v - (k.mass ? 0 : drop ? 30 : 20), k.life * (drop ? 0.75 + R() * 0.5 : 1));
     }
+    if (fade.length) this.emit(['V', fade]); /* schrumpft weg, statt zu verschwinden */
   },
 
   /* Ende eines Wesens: Krabbler knallen */
@@ -87,11 +88,13 @@ Object.assign(Game.prototype, {
   petStep(h) {
     const k = h.k, w = this.world, R = Math.random;
     if (!this.host) { /* Gast: Bewegung fortführen, bis neue Daten kommen */
+      if (k.mass) { if (h.born == null) h.born = this.t - h.t; h.t = this.t - h.born; if (h.t > h.life + 0.3) { this.drop(h.id); return; } /* Schleim und Schaum vergehen ohne eigene Meldung */
+        if (h.stuck && k.pet === 'schaum') return; if ((h.old = (h.old || 0) + DT) > 0.25) { h.vx *= 0.9; h.vy *= 0.9; } }
       if (h.t > h.life + 2) { this.drop(h.id); return; }
       const x = h.x + h.vx * DT, y = h.y + h.vy * DT; if (k.pet === 'schleim' && w.solid(x, y)) h.vx = h.vy = 0; else { h.x = x; h.y = y; }
       return;
     }
-    if (h.t > h.life) { if (k.pet === 'krabbler' || k.pet === 'turm') this.petEnd(h); else this.emit(['R', h.id]); return; }
+    if (h.t > h.life) { if (k.mass) this.drop(h.id); else if (k.pet === 'krabbler' || k.pet === 'turm') this.petEnd(h); else this.emit(['R', h.id]); return; }
     if (this.lv.liquid === 'lava' && h.y > w.liquidY) { this.emit(['X', rnd(h.x), rnd(h.y), 0, h.kind, h.id]); return; }
     /* verschüttet */
     if (k.pet !== 'wurm' && k.pet !== 'wucher' && k.pet !== 'schaum' && w.solid(h.x, h.y)) { h.bury = (h.bury || 0) + DT; h.y -= 40 * DT; if (h.bury > 1.2) this.emit(['X', rnd(h.x), rnd(h.y), 0, h.kind, h.id]); return; } h.bury = 0;
@@ -164,7 +167,7 @@ Object.assign(Game.prototype, {
     /* baut hinter der Spitze, nie auf ein Schiff */
     if (far > r * r * 0.8) { const bx = h.x - Math.cos(h.a) * (r + 3), by = h.y - Math.sin(h.a) * (r + 3); h.lx = h.x; h.ly = h.y; if (!w.solid(bx, by) && !this.ships.some(s => s.alive && Math.hypot(s.x - bx, s.y - by) < s.r + r)) this.emit(['D', rnd(bx), rnd(by), rnd(r)]); }
     h.cd -= DT; if (h.t > 0.6 && h.cd <= 0) { h.cd = 0.8 + R(); const n = this.num[h.kind + '/' + h.o]; if (n < k.cap && this.pets[h.o] < LIVEPETS && !this.jam && h.life - h.t > 1 && R() < 0.55) { const a = h.a + (R() < 0.5 ? -1 : 1) * (0.7 + R() * 0.5); this.shoot(h.kind, h, h.x, h.y, Math.cos(a) * k.v, Math.sin(a) * k.v, (h.life - h.t) * 0.7); } }
-    for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r + 3) { this.bite(h, s); if (s.inv <= 0) this.goo(s, k); break; }
+    for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r + 3) { if (s.rootT !== this.t) { s.rootT = this.t; s.rootN = 0; } if (s.rootN++ < 2) this.bite(h, s); if (s.inv <= 0) this.goo(s, k); break; } /* höchstens zwei Wurzeln schaden zugleich */
   }
 });
 

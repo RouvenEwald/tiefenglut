@@ -11,7 +11,10 @@
     const r = { name: String(m.name || 'Pilot').slice(0, 12), ship: byId(SHIPS, m.ship).id, main: one(MAINS, m.main, 'main'), sp: [one(SPECIALS, sp[0], 'spec'), one(SPECIALS, sp[1], 'spec')] };
     if (r.sp[0] === r.sp[1]) r.sp[1] = SPECIALS.find(s => s.id !== r.sp[0]).id; r.guns = l.filter((g, i) => (g.id === r.main || r.sp.includes(g.id)) && l.findIndex(q => q.id === g.id) === i); return r;
   };
-  const guns = (Array.isArray(store.get('guns', [])) ? store.get('guns', []) : []).map(fixGun).filter(Boolean).slice(0, 60);
+  let kept = store.get('guns', []); if (!Array.isArray(kept)) kept = [];
+  /* Einmalig: gespeicherte Schleim- und Schaumwaffen auf die größeren Mengen heben */
+  if (!store.get('viel', 0)) { kept = kept.map(o => o && (o.pet === 'schleim' || o.pet === 'schaum') ? { ...o, pm: Math.min(PETS[o.pet].lim[1], (o.pm || 12) * 3), pl: Math.min(180, Math.round((o.pl || 14) * 2.5)) } : o); if (kept.length) store.set('guns', kept); store.set('viel', 1); }
+  const guns = kept.map(fixGun).filter(Boolean).slice(0, 60);
 
   const my = fix({ ...store.get('me', { name: 'Pilot ' + (1 + Math.random() * 89 | 0), ship: 'falke', main: 'mg', sp: ['rakete', 'granate'] }), guns });
   const fresh = () => Object.assign(my, fix({ ...my, guns })); /* Auswahl an die gespeicherten Waffen angleichen */
