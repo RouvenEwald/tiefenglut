@@ -64,7 +64,7 @@ class GunRange {
     this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= DT) { this.step(); this.acc -= DT; }
     this.loud = Math.max(0, this.loud - dt); const snd = Sound.on, v = this.v, G = this.G; Sound.on = snd && this.loud > 0; v.t += dt; for (const e of G.fx) v.event(e, G); G.fx.length = 0; Sound.on = snd; v.stepParts(dt);
     const s = cv.width / this.W; c.setTransform(s, 0, 0, s, (Math.random() - 0.5) * v.shake * s * 0.5, (Math.random() - 0.5) * v.shake * s * 0.5); const g = c.createLinearGradient(0, 0, 0, this.H); g.addColorStop(0, '#120b18'); g.addColorStop(1, '#2d1a35'); c.fillStyle = g; c.fillRect(-9, -9, this.W + 18, this.H + 18); c.drawImage(this.world.cv, 0, 0);
-    const all = () => true; for (const p of G.shots) { c.save(); if (p.k.own) drawOwn(v, c, G, p, v.t, dt); else { c.translate(p.x, p.y); drawShot(c, p.k.as || p.kind, p, v.t, '#ff5a5a'); } c.restore(); }
+    const all = () => true; for (const p of G.shots) { c.save(); if (p.k.own) drawOwn(v, c, G, p, v.t, dt); else { c.translate(p.x, p.y); drawShot(c, p.k.as || p.kind, p, v.t, '#ff5a5a'); } c.restore(); } drawMass(v, c, G, v.t, 0, 0, this.W, this.H);
     for (const q of [this.a, this.b]) { c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.drawImage(shipSprite(q.ship, COLORS[q.col]), -20, -20, 40, 40); c.restore(); if (q.stun > 0) { c.globalCompositeOperation = 'lighter'; dot(c, '#9fe0ff', q.x + (Math.random() - 0.5) * 20, q.y + (Math.random() - 0.5) * 20, 9); c.globalCompositeOperation = 'source-over'; } }
     /* Ladekreis um das Schiff, sobald die Waffe spürbar Pause macht */
     const sp = this.a.w[0], m = this.a.m, load = this.main ? (m.cd >= 0.25 ? clamp(this.a.cd / m.cd, 0, 1) : 0) : sp.n <= 0 ? clamp(sp.rl / sp.d.rl, 0, 1) : 0;

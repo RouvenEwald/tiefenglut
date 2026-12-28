@@ -112,11 +112,11 @@ class Game {
   /* ---------- Buchführung, damit auch übertriebene Waffen spielbar bleiben ----------
      num = je Art und Besitzer, live = fliegende Geschosse je Besitzer, pets = Wesen je Besitzer.
      grid = alles Abschießbare in Kacheln von 64, kin = Schwarm und Schleim nach Art */
-  count(h, n) { if (!this.num) return; const k = h.kind + '/' + h.o, l = h.k.pet ? this.pets : h.stuck ? null : this.live; this.num[k] = (this.num[k] || 0) + n; if (l) l[h.o] = (l[h.o] || 0) + n; }
+  count(h, n) { if (!this.num) return; const k = h.kind + '/' + h.o, l = h.k.mass ? this.mass : h.k.pet ? this.pets : h.stuck ? null : this.live; this.num[k] = (this.num[k] || 0) + n; if (l) l[h.o] = (l[h.o] || 0) + n; }
   tally() {
-    this.num = {}; this.live = {}; this.pets = {}; const G = this.grid = new Map(), K = this.kin = {};
+    this.num = {}; this.live = {}; this.pets = {}; this.mass = {}; const G = this.grid = new Map(), K = this.kin = {};
     for (const h of this.shots) {
-      this.count(h, 1); if (h.k.pet === 'schwarm' || h.k.pet === 'schleim') (K[h.kind + '/' + h.o] || (K[h.kind + '/' + h.o] = [])).push(h);
+      this.count(h, 1); if (h.k.pet === 'schwarm' || h.k.mass) (K[h.kind + '/' + h.o] || (K[h.kind + '/' + h.o] = [])).push(h);
       if (h.hp > 0) { const r = Math.max(9, h.k.r + 3) + 12; for (let j = h.y - r >> 6; j <= h.y + r >> 6; j++) for (let i = h.x - r >> 6; i <= h.x + r >> 6; i++) { const q = j * 4096 + i, l = G.get(q); if (l) l.push(h); else G.set(q, [h]); } }
     }
   }
@@ -241,6 +241,7 @@ class Game {
   }
 
   boom(x, y, k, owner, team, id, src) {
+    if (k.sr) for (const h of this.shots) if (h.k.pet === 'schleim') { const d = Math.hypot(h.x - x, h.y - y); if (d < k.sr) { const f = (1 - d / k.sr) * 260 / (d || 1); h.vx += (h.x - x) * f; h.vy += (h.y - y) * f; } } /* Explosionen spritzen Schleim weg */
     this.blame = owner; this.emit(['X', rnd(x), rnd(y), rnd(k.ex * this.lv.soft), k.fx, id]); this.blame = 0;
     if (!k.sr) return;
     for (const s of this.ships) {
@@ -434,6 +435,7 @@ class Game {
         }
       }
     }
+    if (auth) for (const q in this.kin) if (this.kin[q][0].k.pet === 'schleim') this.ooze(this.kin[q]);
   }
 
   split(h) {
@@ -607,7 +609,7 @@ class Game {
     return {
       k: 's', t: rnd(this.t, 100), w: rnd(Math.max(0, this.wait), 100), b: this.outBase, e: this.out.slice(0, 160), l: this.lives, wt: rnd(this.waveT),
       s: this.ships.map(s => [s.id, rnd(s.x), rnd(s.y), rnd(s.vx), rnd(s.vy), rnd(s.a, 100), rnd(s.hp), (s.alive ? 1 : 0) | (s.th ? 2 : 0) | (s.heal ? 4 : 0) | (s.reveal > 0 ? 8 : 0) | (s.rv ? 16 : 0), rnd(s.shield), rnd(s.dd), s.kills, s.deaths, s.w[0].n, rnd(s.w[0].rl), s.w[1].n, rnd(s.w[1].rl), rnd(s.wait), rnd(s.inv), s.life]),
-      o: this.shots.filter(h => h.k.sync && !(this.shots.length > 220 && !h.k.pet && (h.id + this.snaps) % 2) && !(h.k.stick && h.stuck && h.t - h.st > 0.4 && (h.id + this.snaps) % 24) /* liegende Minen nur ab und zu */ && (!h.k.pet || (h.id + this.snaps) % (h.k.slow ? 3 : 2) === 0)).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
+      o: this.shots.filter(h => h.k.sync && !(this.shots.length > 220 && !h.k.pet && (h.id + this.snaps) % 2) && !(h.k.stick && h.stuck && h.t - h.st > 0.4 && (h.id + this.snaps) % 24) /* liegende Minen nur ab und zu */ && !(h.k.pet === 'schaum' && h.stuck && !(h.t - h.st < 0.5)) /* Schaum ruht */ && (!h.k.pet || (h.id + this.snaps) % (h.k.slow ? 3 : 2) === 0)).map(h => [h.id, rnd(h.x), rnd(h.y), rnd(h.vx), rnd(h.vy), rnd(h.a, 100), h.stuck ? 1 : 0, rnd(h.g ?? 0, 100), rnd(h.t)])
     };
   }
 

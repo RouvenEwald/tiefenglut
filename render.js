@@ -214,6 +214,7 @@ class View {
       if (Math.random() < dt * 40) { if (h.kind === 'rakete' || h.kind === 'bohrer') this.add(1, h.x - Math.cos(h.a) * 9, h.y - Math.sin(h.a) * 9, 0, -8, 0.7, 7, ''); else if (h.kind === 'sucher') this.add(0, h.x, h.y, 0, 0, 0.35, 5, '#9a5bff'); }
       if (h.kind === 'loch' && h.t > h.k.open && Math.random() < dt * 50) { const a = Math.random() * 6.28, d = 60 + Math.random() * 90; this.add(0, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, -Math.cos(a) * d * 2.6 - Math.sin(a) * 90, -Math.sin(a) * d * 2.6 + Math.cos(a) * 90, 0.42, 4, '#b98aff'); }
     }
+    drawMass(this, c, G, t, x0, y0, vw, vh);
     for (const s of G.ships) if (s.alive && vis(s.x + s.ex, s.y + s.ey, 60)) this.shipDraw(G, s, t, dt, attract);
     this.particles(c, vis);
     c.globalCompositeOperation = 'lighter';

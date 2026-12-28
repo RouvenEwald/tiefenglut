@@ -25,8 +25,9 @@ Beides ist kostenlos und ohne Verfügbarkeitsgarantie.
 | `welt.js` | eigene Welten: Materialien, Bauplan, Prüfung, Welten-Code |
 | `editor.js` | Welten-Editor |
 | `waffen.js` | eigene Waffen: Bauplan, Prüfung, Stärke-Rechnung, Zufall, Zeichnen |
+| `masse.js` | Schleim (zusammenhängende Masse) und Wucherschaum |
 | `hilfe.js` | Erklärungen hinter den i-Knöpfen |
-| `wesen.js` | was Waffen zurücklassen und was weiterlebt: Turm, Glibber, Krabbler, Schwarm, Wurm, Schleim, Sand, Wurzel |
+| `wesen.js` | was Waffen zurücklassen und was weiterlebt: Turm, Krabbler, Schwarm, Wurm, Sand, Wurzel |
 | `waffeneditor.js` | Waffen-Editor mit Schießstand |
 | `sim.js` | Physik, Waffen, Bots, Regeln, Abgleich zwischen den Geräten |
 | `render.js` | Zeichnen, Partikel, Anzeigen |

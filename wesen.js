@@ -1,28 +1,28 @@
 'use strict';
-/* Was eigene Waffen zurücklassen und was danach von selbst weitermacht: Turm, Glibber, Krabbler,
-   Schwarm, Wurm, Schleim, Sand, Wurzel. Alles läuft als Eintrag in Game.shots (k.pet = Art).
+/* Was eigene Waffen zurücklassen und was danach von selbst weitermacht: Turm, Krabbler,
+   Schwarm, Wurm, Sand, Wurzel (Schleim und Schaum: masse.js). Alles läuft als Eintrag in Game.shots (k.pet = Art).
    Der Gastgeber rechnet, der Gast bekommt Ort und Tempo und führt die Bewegung dazwischen fort. */
 
 Object.assign(Game.prototype, {
   /* Aussetzen am Einschlag. Jedes Geschoss setzt aus. Ist die Höchstzahl erreicht, weicht das älteste (eine Wurzel bleibt dann als Fels stehen) */
   hatch(h, x, y) {
-    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, LIVEPETS - (this.pets && this.pets[h.o] || 0)); const own = free < k.litter ? this.shots.filter(q => q.k.pet && q.o === h.o) : [], mine = own.filter(q => q.kind === kind); if (!mine.length) mine.push(...own);
+    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, k.mass ? MASSMAX - (this.mass && this.mass[h.o] || 0) : LIVEPETS - (this.pets && this.pets[h.o] || 0)); const own = free < k.litter ? this.shots.filter(q => q.k.pet && !q.k.mass === !k.mass && q.o === h.o) : [], mine = own.filter(q => q.kind === kind); if (!mine.length) mine.push(...own); if (k.pet === 'schaum') mine.sort((a, b) => (a.nest || 1e9) - (b.nest || 1e9) || b.id - a.id); const wide = k.pet === 'schleim' ? k.r * 0.6 * Math.sqrt(k.litter) : 5;
     for (let i = 0; i < k.litter; i++) {
       if (free > 0) free--; else { const q = k.pet === 'sand' ? null : mine.shift();
         /* zu viele Körner unterwegs: Der Rest liegt sofort als Haufen da, damit jeder Treffer Sand hinterlässt */
         if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(40, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); return; }
         if (!q) return; this.emit(['R', q.id]); }
-      const drop = k.pet === 'schleim' || k.pet === 'sand', still = k.pet === 'turm' && !i, a = R() * 6.283, v = still ? 0 : (drop ? 30 + R() * 110 : 40 + R() * 80);
-      this.shoot(kind, h, x + (drop ? (R() - 0.5) * 10 : 0), y + (drop ? (R() - 0.5) * 10 : 0), Math.cos(a) * v, Math.sin(a) * v - (drop ? 30 : 20), k.life * (drop ? 0.75 + R() * 0.5 : 1));
+      const drop = k.pet === 'schleim' || k.pet === 'sand', still = k.pet === 'turm' && !i, a = R() * 6.283, v = still ? 0 : k.pet === 'schleim' ? R() * 45 : k.pet === 'schaum' && !i ? 0 : (drop ? 30 + R() * 110 : 40 + R() * 80);
+      let px = x + (drop ? (R() - 0.5) * 2 * wide : 0), py = y + (drop ? (R() - 0.5) * 2 * wide : 0); if (drop && this.world.solid(px, py)) { px = x; py = y; }
+      this.shoot(kind, h, px, py, Math.cos(a) * v, Math.sin(a) * v - (k.mass ? 0 : drop ? 30 : 20), k.life * (drop ? 0.75 + R() * 0.5 : 1));
     }
   },
 
-  /* Ende eines Wesens: Krabbler knallen, große Glibber teilen sich */
-  petEnd(h, shot) {
-    const k = h.k, R = Math.random; if (h.dead) return;
+  /* Ende eines Wesens: Krabbler knallen */
+  petEnd(h) {
+    const k = h.k; if (h.dead) return;
     if (k.pet === 'krabbler') { this.boom(h.x, h.y, { ex: 9 + 7 * k.z, sr: 34 + 22 * k.z, sd: k.dmg, push: 0, fx: h.kind }, h.o, h.team, h.id, k.name); return; }
     this.emit(['X', rnd(h.x), rnd(h.y), 0, h.kind, h.id]);
-    if (shot && k.pet === 'glibber' && !k.kid) for (let i = 0; i < 2; i++) this.shoot(h.kind + '+', h, h.x + (h.nx || 0) * 3, h.y + (h.ny || 0) * 3, (i ? 1 : -1) * (50 + R() * 50) + (h.nx || 0) * 60, -60 * R() + (h.ny || 0) * 60, Math.max(3, h.life - h.t));
   },
 
   /* nächster Gegner in Sichtweite, viermal je Sekunde neu gesucht */
@@ -88,13 +88,13 @@ Object.assign(Game.prototype, {
     const k = h.k, w = this.world, R = Math.random;
     if (!this.host) { /* Gast: Bewegung fortführen, bis neue Daten kommen */
       if (h.t > h.life + 2) { this.drop(h.id); return; }
-      const s = k.pet === 'glibber' && h.g ? this.ship(h.g) : null; if (s && s.alive) { h.x = s.x + s.ex + (h.id % 2 ? 5 : -5); h.y = s.y + s.ey + 4; } else { h.x += h.vx * DT; h.y += h.vy * DT; }
+      const x = h.x + h.vx * DT, y = h.y + h.vy * DT; if (k.pet === 'schleim' && w.solid(x, y)) h.vx = h.vy = 0; else { h.x = x; h.y = y; }
       return;
     }
     if (h.t > h.life) { if (k.pet === 'krabbler' || k.pet === 'turm') this.petEnd(h); else this.emit(['R', h.id]); return; }
     if (this.lv.liquid === 'lava' && h.y > w.liquidY) { this.emit(['X', rnd(h.x), rnd(h.y), 0, h.kind, h.id]); return; }
     /* verschüttet */
-    if (k.pet !== 'wurm' && k.pet !== 'wucher' && w.solid(h.x, h.y)) { h.bury = (h.bury || 0) + DT; h.y -= 40 * DT; if (h.bury > 1.2) this.emit(['X', rnd(h.x), rnd(h.y), 0, h.kind, h.id]); return; } h.bury = 0;
+    if (k.pet !== 'wurm' && k.pet !== 'wucher' && k.pet !== 'schaum' && w.solid(h.x, h.y)) { h.bury = (h.bury || 0) + DT; h.y -= 40 * DT; if (h.bury > 1.2) this.emit(['X', rnd(h.x), rnd(h.y), 0, h.kind, h.id]); return; } h.bury = 0;
     this['pet_' + k.pet](h, k, w, R);
   },
 
@@ -114,20 +114,6 @@ Object.assign(Game.prototype, {
   },
   /* Sprung auf das Ziel, mit Vorhalt für Schwerkraft und Flug */
   leap(h, o, v, g) { const d = Math.hypot(o.x - h.x, o.y - h.y), t = d / v; h.stuck = false; h.x += h.nx * 2; h.y += h.ny * 2; h.vx = (o.x + o.vx * t * 0.8 - h.x) / t; h.vy = (o.y + o.vy * t * 0.8 - h.y) / t - GRAV * this.lv.g * g * 0.75 * t; h.cd = 1; },
-
-  pet_glibber(h, k, w, R) {
-    h.cd -= DT; const o = this.prey(h);
-    if (h.g) { /* klebt am Schiff */
-      const s = this.ship(h.g); h.bt = (h.bt || 0) + DT;
-      if (!s || !s.alive || s.inv > 0 || h.bt > 2.4) { h.g = 0; h.bt = 0; h.cd = 1.6; const a = R() * 6.283; h.vx = Math.cos(a) * 90; h.vy = Math.sin(a) * 90 - 40; return; }
-      h.x = s.x + s.ex + (h.id % 2 ? 5 : -5); h.y = s.y + s.ey + 4; h.vx = s.vx; h.vy = s.vy; this.bite(h, s); this.goo(s, k); return;
-    }
-    if (h.cd <= 0.8) for (const s of this.ships) if (s.alive && s.team !== h.team && s.inv <= 0 && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r + 2) { h.g = s.id; h.bt = 0; h.stuck = false; return; }
-    if (!h.stuck) { if (this.toss(h, 0.55)) this.cling(h); return; }
-    if (o && h.cd <= 0 && h.t > 0.4 && Math.hypot(o.x - h.x, o.y - h.y) < Math.min(k.see, 95 + k.v * 0.75) && w.los(h.x + h.nx * 3, h.y + h.ny * 3, o.x, o.y)) { this.leap(h, o, 150 + k.v * 1.1, 0.55); return; }
-    /* ruckweise: strecken, zusammenziehen */
-    this.crawl(h, this.way(h, o, R) * k.v * (o ? 1 : 0.45) * (0.55 + 0.9 * Math.max(0, Math.sin(h.t * 7 + h.ph))));
-  },
 
   pet_krabbler(h, k, w, R) {
     h.cd -= DT; const o = this.prey(h), d = o ? Math.hypot(o.x - h.x, o.y - h.y) : 1e9;
@@ -158,16 +144,6 @@ Object.assign(Game.prototype, {
     for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r + 2) { this.bite(h, s); break; }
   },
 
-  pet_schleim(h, k, w, R) {
-    for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r + 2) { if (s.ooze !== this.t) { s.ooze = this.t; this.bite(h, s); } if (s.inv <= 0) this.goo(s, k); break; } /* viele Tropfen ätzen nicht mehrfach */
-    if (!h.stuck) { if (this.toss(h, 0.8)) { this.cling(h); h.hang = 0; } return; }
-    if (h.ny > 0.45) { h.hang = (h.hang || 0) + DT; if (h.hang > 0.7 + h.ph % 1.4) { h.stuck = false; h.x += h.nx * 2; h.y += h.ny * 2; h.vx = 0; h.vy = 12; return; } } /* tropft von der Decke */
-    /* fließt bergab, auf ebenem Grund breiten sich die Tropfen aus */
-    let v = Math.abs(h.nx) > 0.12 ? h.nx * k.v : 0; if (h.ny > 0) v = -v;
-    if (h.ny < -0.6) { let p = 0; for (const q of this.kin[h.kind + '/' + h.o] || []) if (q !== h && q.stuck) { const a = h.x - q.x, b = h.y - q.y, l = a * a + b * b, m = k.r * 1.5; if (l < m * m) p += (a || (h.id > q.id ? 1 : -1)) > 0 ? 1 : -1; } v += clamp(p, -2, 2) * k.v * 0.35; }
-    if (Math.abs(v) > 1.5) this.crawl(h, v); else { h.vx = h.vy = 0; if (!this.norm(h.x, h.y, k.r + 4)) h.stuck = false; }
-  },
-
   pet_sand(h, k, w, R) {
     if (!h.hit) for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r) { h.hit = 1; this.hurt(s, k.dmg, h.o, k.name, h.x, h.y); if (s.inv <= 0) this.emit(['I', s.id, rnd(h.vx * 0.08), 7]); break; }
     if (!h.stuck) { if (this.toss(h, 1)) { this.cling(h); h.rest = 0; } return; }
@@ -195,7 +171,7 @@ Object.assign(Game.prototype, {
 /* ---------- Bild ---------- */
 /* Eintrag einer eigenen Waffe zeichnen: Geschoss oder Wesen. col = Farbe des Besitzers */
 function drawOwn(v, c, G, h, t, dt) {
-  const k = h.k; if (!k.pet) { const lite = G.shots.length > 150; if (!lite) drawTrail(v, c, k, h, dt); c.save(); c.translate(h.x, h.y); c.rotate(h.a); drawGun(c, k, h, t, lite); c.restore(); return; }
+  const k = h.k; if (k.mass) return; if (!k.pet) { const lite = G.shots.length > 150; if (!lite) drawTrail(v, c, k, h, dt); c.save(); c.translate(h.x, h.y); c.rotate(h.a); drawGun(c, k, h, t, lite); c.restore(); return; }
   const o = G.ship(h.o), old = h.life - h.t, q = c.globalAlpha; if (old < 1) c.globalAlpha = q * clamp(old, 0.15, 1); drawPet(c, k, h, t, o ? COLORS[o.col] : '#ff5a5a', G); c.globalAlpha = q;
   if (k.pet === 'wucher' && Math.random() < dt * 14) v.add(2, h.x, h.y, (Math.random() - 0.5) * 50, -20, 0.6, 2.4, k.own.c2, 90);
   if (k.pet === 'wurm' && Math.random() < dt * 22 && G.world.solid(h.x + Math.cos(h.a) * 9, h.y + Math.sin(h.a) * 9)) v.add(2, h.x, h.y, (Math.random() - 0.5) * 110, -40 - Math.random() * 60, 0.6, 2.2, G.lv.rock[1], 300);
@@ -204,19 +180,11 @@ function drawOwn(v, c, G, h, t, dt) {
 function drawPet(c, k, h, t, col, G) {
   const g = k.own, z = k.z, c1 = g.c1, c2 = g.c2, dk = shade(c2, -0.45), li = shade(c2, 0.45), C = (x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }, ph = h.ph || 0;
   const lamp = (x, y, r) => { c.globalCompositeOperation = 'lighter'; dot(c, col, x, y, r); c.globalCompositeOperation = 'source-over'; };
-  const eyes = (x, y, r, a) => { for (const s of [-1, 1]) { C(x + s * r * 1.25, y, r, '#fff'); C(x + s * r * 1.25 + Math.cos(a) * r * 0.45, y + Math.sin(a) * r * 0.45, r * 0.52, '#1d1420'); } };
   c.save(); c.translate(h.x, h.y);
   switch (k.pet) {
     case 'turm': {
       c.rotate(h.a); c.scale(z, z); c.fillStyle = dk; c.beginPath(); c.moveTo(-9, -9); c.lineTo(-2, -6); c.lineTo(-2, 6); c.lineTo(-9, 9); c.fill(); C(0, 0, 6.2, shade(c1, -0.35)); C(-0.6, -0.8, 5, c1);
       c.save(); c.rotate((h.stuck ? h.g ?? h.a : h.a) - h.a); c.fillStyle = shade(c1, -0.5); c.fillRect(2, -2.4, 12, 4.8); c.fillStyle = c1; c.fillRect(2, -2.4, 12, 1.7); c.fillStyle = c2; c.fillRect(12, -2.9, 2.6, 5.8); c.restore(); C(0, 0, 2.6, col); lamp(0, 0, 7); break;
-    }
-    case 'glibber': {
-      const on = !!h.g && !h.stuck, up = h.stuck ? h.a + Math.PI / 2 : on ? 0 : h.a + Math.PI / 2, sq = Math.sin(t * 9 + ph), w = k.r * (h.stuck ? 1.35 + sq * 0.18 : on ? 1.3 + sq * 0.12 : 0.85), q = k.r * (h.stuck ? 1.5 - sq * 0.22 : on ? 1.2 : 1.7);
-      c.rotate(up); const b = h.stuck ? k.r * 0.9 : k.r * 0.7; c.globalCompositeOperation = 'lighter'; dot(c, c2, 0, 0, k.r * 2.3); c.globalCompositeOperation = 'source-over';
-      const a = c.globalAlpha; c.globalAlpha = a * 0.88; c.fillStyle = c2; c.strokeStyle = dk; c.lineWidth = 1; c.beginPath(); c.moveTo(-w, b); c.bezierCurveTo(-w * 1.15, b - q * 0.9, -w * 0.55, b - q * 1.35, 0, b - q * 1.35); c.bezierCurveTo(w * 0.55, b - q * 1.35, w * 1.15, b - q * 0.9, w, b); c.quadraticCurveTo(w * 0.5, b + (h.stuck ? 1.4 : 4), 0, b + (h.stuck ? 0.4 : 1)); c.quadraticCurveTo(-w * 0.5, b + (h.stuck ? 1.4 : 4), -w, b); c.fill(); c.stroke(); c.globalAlpha = a;
-      c.fillStyle = li; c.beginPath(); c.ellipse(-w * 0.35, b - q * 0.98, w * 0.26, q * 0.12, -0.5, 0, 7); c.fill(); C(w * 0.3, b - q * 0.3, k.r * 0.16, li); C(-w * 0.1, b - q * 0.18, k.r * 0.1, li);
-      eyes(0, b - q * 0.66, k.r * 0.27, Math.atan2(h.vy, h.vx) - up); lamp(0, b - q * 1.3, k.r * 0.6); break;
     }
     case 'krabbler': {
       const up = h.a + Math.PI / 2, s = -Math.sin(h.a) * h.vx + Math.cos(h.a) * h.vy < 0 ? -1 : 1, run = h.stuck ? Math.min(1, Math.hypot(h.vx, h.vy) / 25) : 1; c.rotate(up); c.scale(z * s, z); c.strokeStyle = dk; c.lineWidth = 1.7; c.lineCap = 'round';
@@ -231,11 +199,6 @@ function drawPet(c, k, h, t, col, G) {
       const q = h.tr || (h.tr = []), n = q.length; if (!n || Math.hypot(q[n - 1][0] - h.x, q[n - 1][1] - h.y) > k.r * 0.5) q.push([h.x, h.y]); if (q.length > 14) q.shift(); c.translate(-h.x, -h.y);
       for (let i = 0; i < q.length; i++) { const f = 0.35 + 0.65 * i / 14; C(q[i][0], q[i][1], k.r * f + 0.8, dk); C(q[i][0], q[i][1], k.r * f, i % 2 ? c2 : li); }
       c.translate(h.x, h.y); c.rotate(h.a); C(0, 0, k.r + 1.4, dk); C(0, 0, k.r + 0.6, c1); const m = 0.5 + Math.sin(t * 14 + ph) * 0.35; c.fillStyle = '#1d1420'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, k.r + 1, -m, m); c.fill(); c.fillStyle = '#fff'; for (const s of [-1, 1]) { c.save(); c.rotate(m * s); c.beginPath(); c.moveTo(k.r * 0.4, 0); c.lineTo(k.r + 1, 0); c.lineTo(k.r * 0.8, -s * k.r * 0.4); c.fill(); c.restore(); } C(-k.r * 0.2, -k.r * 0.55, 1.3 * z, col); break;
-    }
-    case 'schleim': {
-      const st = h.stuck, w = k.r * (st ? 1.55 : 0.85), q = k.r * (st ? 0.8 : 1.15), s = 1 + Math.sin(t * 4 + ph) * 0.07; c.globalCompositeOperation = 'lighter'; const a = c.globalAlpha; c.globalAlpha = a * 0.6; dot(c, c2, 0, 0, k.r * 2.2); c.globalAlpha = a * 0.92; c.globalCompositeOperation = 'source-over';
-      c.rotate(st ? h.a + Math.PI / 2 : h.a - Math.PI / 2); if (st) c.translate(0, k.r * 0.5); c.fillStyle = c2; c.beginPath(); if (st) c.ellipse(0, 0, w * s, q / s, 0, 0, 7); else { c.moveTo(0, -q * 1.9); c.quadraticCurveTo(w * 1.3, 0, 0, q); c.quadraticCurveTo(-w * 1.3, 0, 0, -q * 1.9); } c.fill();
-      c.globalAlpha = a * 0.8; c.fillStyle = li; c.beginPath(); c.ellipse(-w * 0.3, -q * 0.35, w * 0.3, q * 0.2, -0.3, 0, 7); c.fill(); if (h.id % 3 === 0) C(w * 0.4, 0, k.r * 0.18 * (1 + Math.sin(t * 3 + ph) * 0.5), li); c.globalAlpha = a; if (h.id % 4 === 0) lamp(0, -q * 0.4, k.r * 0.8); break;
     }
     case 'sand': { c.rotate(h.id + h.t * (h.stuck ? 0 : 6)); const r = k.r * 0.95, R = G.lv.rock; for (let i = 0; i < 5; i++) { const a = i * 1.257 + ph; C(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * (0.45 + (i * 7 + h.id) % 3 * 0.1), R[1 + (i + h.id) % 2]); } C(0, 0, r * 0.5, i3(R, h.id)); break; }
     case 'wucher': {
