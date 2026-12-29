@@ -8,27 +8,29 @@ const GSL = {
   g: ['Schwerkraft', -200, 400, 10, ' %', 10], life: ['Flugzeit', 0.2, 12, 0.1, ' s', 1.2], acc: ['Beschleunigung', 0, 1800, 20, '', 0], bounce: ['Abprallen', 0, 190, 5, ' %', 0], home: ['Zielsuche', 0, 12, 0.2, '', 0], wave: ['Schlängeln', 0, 120, 5, '°', 0], drag: ['Luftwiderstand', 0, 8, 0.2, '', 0], dig: ['Bohren', 0, 28, 1, '', 0], prox: ['Auslöser', 20, 180, 2, ' weit', 46],
   dmg: ['Direkttreffer', 0, 80, 0.5, '', 5], sd: ['Explosionsschaden', 0, 100, 1, '', 0], sr: ['Explosionsradius', 0, 220, 2, '', 0], ex: ['Krater', 0, 120, 1, '', 3], push: ['Druckwelle', -500, 800, 10, '', 0], burst: ['Splitter', 0, 24, 1, '', 0],
   size: ['Größe', 50, 500, 5, ' %', 100], glow: ['Leuchten', 0, 400, 5, ' %', 100], imp: ['Größe des Effekts', 50, 440, 5, ' %', 100], pitch: ['Tonhöhe', 20, 440, 5, ' %', 100],
-  pn: ['Anzahl je Treffer', 1, 12, 1, '', 1], pm: ['Höchstens gleichzeitig', 1, 96, 1, '', 3], pl: ['Lebensdauer', 2, 180, 1, ' s', 14], ph: ['Hülle', 2, 240, 2, '', 20], pv: ['Tempo', 20, 520, 10, '', 90], pr: ['Sichtweite', 80, 1200, 10, '', 280], pd: ['Schaden pro Sekunde', 0, 80, 0.5, '', 8], pt: ['Zeit zwischen zwei Kugeln', 0.04, 2, 0.02, ' s', 0.2], pz: ['Größe des Wesens', 50, 440, 5, ' %', 100], pk: ['Zähigkeit', 0, 100, 5, ' %', 50]
+  pn: ['Anzahl je Treffer', 1, 12, 1, '', 1], pm: ['Höchstens gleichzeitig', 1, 160, 1, '', 3], pl: ['Lebensdauer', 2, 180, 1, ' s', 14], ph: ['Hülle', 2, 240, 2, '', 20], pv: ['Tempo', 20, 520, 10, '', 90], pr: ['Sichtweite', 80, 1200, 10, '', 280], pd: ['Schaden pro Sekunde', 0, 80, 0.5, '', 8], pt: ['Zeit zwischen zwei Kugeln', 0.04, 2, 0.02, ' s', 0.2], pz: ['Größe des Wesens', 50, 440, 5, ' %', 100], pk: ['Zähigkeit', 0, 100, 5, ' %', 50]
 };
 /* Was am Einschlag zurückbleibt und von selbst weitermacht (Verhalten in wesen.js).
    lim = höchstens je Treffer / gleichzeitig, mul = Teile je Stück, keys = Regler, def = Vorgaben, val = an simulierten Duellen geeicht, für Spezial- und Hauptwaffe */
 const PETS = {
   '': { name: 'Nichts' },
-  turm: { name: 'Geschützturm', info: 'Setzt sich am Fels fest, auch an der Decke, und schießt auf Gegner in Sicht.', lim: [4, 24], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pr', 'pt', 'pd', 'pz'], lab: { pd: 'Schaden je Kugel' }, def: { pn: 1, pm: 2, pl: 35, ph: 40, pr: 290, pt: 0.2, pd: 3, pz: 100 }, val: [0.72, 1.45] },
-  schaum: { name: 'Wucherschaum', info: 'Bläht sich auf und wuchert von allein immer weiter durch die Höhle. Ätzt und bremst. Weggeschossener Schaum wächst nach.', lim: [6, 96], mul: 5, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'ph', 'pd', 'pz'], lab: { pn: 'Keime je Treffer', pm: 'Größte Masse', pv: 'Wuchstempo', pr: 'Wittert Gegner bis', ph: 'Hülle je Blase', pz: 'Größe der Blasen' }, def: { pn: 1, pm: 48, pl: 45, pv: 50, pr: 240, ph: 6, pd: 12, pz: 100 }, val: [1.18, 2.1] },
-  krabbler: { name: 'Krabbler', info: 'Eine Mine auf Beinen: läuft zum Gegner, springt und explodiert.', lim: [8, 40], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], lab: { pd: 'Explosionsschaden' }, def: { pn: 2, pm: 8, pl: 25, ph: 8, pv: 110, pr: 300, pd: 18, pz: 100 }, val: [1, 1] },
-  schwarm: { name: 'Mückenschwarm', info: 'Fliegt dem Gegner durch die Höhle nach und sticht. Ohne Ziel kreist er um dich.', lim: [6, 32], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 4, pl: 20, ph: 12, pv: 120, pr: 340, pd: 7, pz: 100 }, val: [1.38, 1.7] },
-  wurm: { name: 'Wühlwurm', info: 'Frisst sich quer durch den Fels zum Gegner und hinterlässt Gänge.', lim: [4, 16], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 2, pl: 20, ph: 30, pv: 110, pr: 420, pd: 14, pz: 100 }, val: [1.2, 1.65] },
-  schleim: { name: 'Fließschleim', info: 'Eine zähe Masse: Sie läuft Wände hinunter, tropft in Fäden von der Decke und sammelt sich in Pfützen. Ätzt und bremst.', lim: [8, 60], mul: 8, keys: ['pn', 'pm', 'pl', 'pv', 'pk', 'pd', 'pz'], lab: { pv: 'Fließtempo', pn: 'Menge je Treffer', pm: 'Größte Menge', pz: 'Dicke' }, def: { pn: 3, pm: 36, pl: 45, pv: 70, pk: 50, pd: 12, pz: 100 }, val: [1.15, 1.65] },
+  turm: { name: 'Geschützturm', info: 'Setzt sich am Fels fest, auch an der Decke, und schießt auf Gegner in Sicht.', lim: [4, 100], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pr', 'pt', 'pd', 'pz'], lab: { pd: 'Schaden je Kugel' }, def: { pn: 1, pm: 2, pl: 35, ph: 40, pr: 290, pt: 0.2, pd: 3, pz: 100 }, val: [0.64, 0.6] },
+  schaum: { name: 'Wucherschaum', info: 'Bläht sich auf und wuchert von allein immer weiter durch die Höhle. Ätzt und bremst. Weggeschossener Schaum wächst nach.', lim: [6, 160], mul: 5, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'ph', 'pd', 'pz'], lab: { pn: 'Keime je Treffer', pm: 'Größte Masse', pv: 'Wuchstempo', pr: 'Wittert Gegner bis', ph: 'Hülle je Blase', pz: 'Größe der Blasen' }, def: { pn: 1, pm: 48, pl: 45, pv: 50, pr: 240, ph: 6, pd: 12, pz: 100 }, val: [1.18, 2.1] },
+  krabbler: { name: 'Krabbler', info: 'Eine Mine auf Beinen: läuft zum Gegner, springt und explodiert.', lim: [8, 100], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], lab: { pd: 'Explosionsschaden' }, def: { pn: 2, pm: 8, pl: 25, ph: 8, pv: 110, pr: 300, pd: 18, pz: 100 }, val: [0.85, 1] },
+  schwarm: { name: 'Mückenschwarm', info: 'Fliegt dem Gegner durch die Höhle nach und sticht. Ohne Ziel kreist er um dich.', lim: [6, 100], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 4, pl: 20, ph: 12, pv: 120, pr: 340, pd: 7, pz: 100 }, val: [1.38, 0.72] },
+  wurm: { name: 'Wühlwurm', info: 'Frisst sich quer durch den Fels zum Gegner und hinterlässt Gänge.', lim: [4, 100], mul: 1, keys: ['pn', 'pm', 'pl', 'ph', 'pv', 'pr', 'pd', 'pz'], def: { pn: 1, pm: 2, pl: 20, ph: 30, pv: 110, pr: 420, pd: 14, pz: 100 }, val: [1.01, 1.08] },
+  schleim: { name: 'Fließschleim', info: 'Eine zähe Masse: Sie läuft Wände hinunter, tropft in Fäden von der Decke und sammelt sich in Pfützen. Ätzt und bremst.', lim: [8, 100], mul: 8, keys: ['pn', 'pm', 'pl', 'pv', 'pk', 'pd', 'pz'], lab: { pv: 'Fließtempo', pn: 'Menge je Treffer', pm: 'Größte Menge', pz: 'Dicke' }, def: { pn: 3, pm: 36, pl: 45, pv: 70, pk: 50, pd: 12, pz: 100 }, val: [1.15, 1.65] },
   sand: { name: 'Rieselsand', info: 'Rieselt herab, rutscht den Hang hinunter und türmt sich zu neuem Boden auf.', lim: [12, 14], mul: 6, keys: ['pn', 'pd', 'pz'], lab: { pd: 'Schaden je Körnchen', pn: 'Menge je Treffer', pz: 'Größe der Körner' }, def: { pn: 3, pm: 14, pl: 9, pd: 2, pz: 100 }, val: [0.95, 0.47] },
-  wucher: { name: 'Wucherwurzel', info: 'Wächst auf den Gegner zu, verzweigt sich und lässt festen Boden stehen.', lim: [6, 24], mul: 1, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'pd', 'pz'], lab: { pl: 'Wächst', pz: 'Dicke', pv: 'Wuchstempo' }, def: { pn: 1, pm: 8, pl: 7, pv: 90, pr: 360, pd: 10, pz: 100 }, val: [1.9, 1.2] }
+  wucher: { name: 'Wucherwurzel', info: 'Wächst auf den Gegner zu, verzweigt sich und lässt festen Boden stehen.', lim: [6, 100], mul: 1, keys: ['pn', 'pm', 'pl', 'pv', 'pr', 'pd', 'pz'], lab: { pl: 'Wächst', pz: 'Dicke', pv: 'Wuchstempo' }, def: { pn: 1, pm: 8, pl: 7, pv: 90, pr: 360, pd: 10, pz: 100 }, val: [0.72, 0.49] }
 };
-/* Jedes Geschoss soll sein Wesen aussetzen und das soll etwa 2 s Zeit haben. So viele Schüsse müssen dafür nebeneinander Platz haben */
-const MASSMAX = 960, petMax = g => g.pet === 'schleim' || g.pet === 'schaum' ? 480 : 180, petShots = g => { const k = Math.ceil(Math.min(2, g.pl) / g.iv); return Math.max(1, g.slot === 'main' ? Math.min(k, g.stick ? 10 : 40) : g.stick ? g.ammo : Math.min(k, g.ammo)); };
-const petNeed = g => g.n * g.pn * petShots(g), petCap = g => Math.min(petMax(g), g.pet === 'schaum' ? Math.max(g.pm * 5, petNeed(g) * 3) : Math.max(g.pm, petNeed(g)) * PETS[g.pet].mul);
+/* „Höchstens gleichzeitig“ (pm) gilt wörtlich. So viele Schüsse kommen aus einem Magazin oder in 2 s Dauerfeuer: Danach richtet sich der Vorschlag für pm, solange niemand den Regler selbst angefasst hat (pmh) */
+const MASSMAX = 1200, petMax = g => g.pet === 'schleim' || g.pet === 'schaum' ? 800 : 240, petShots = g => { const k = Math.ceil(Math.min(2, g.pl) / g.iv); return Math.max(1, g.slot === 'main' ? Math.min(k, g.stick ? 10 : 40) : g.stick ? g.ammo : Math.min(k, g.ammo)); };
+const petNeed = g => g.n * g.pn * petShots(g), petCap = g => Math.min(petMax(g), (g.pet === 'sand' ? Math.max(g.pm, petNeed(g)) : g.pm) * PETS[g.pet].mul);
+const pmNeed = g => g.pet && PETS[g.pet].keys.includes('pm') ? Math.ceil(petNeed(g) * (g.pet === 'schaum' ? 0.6 : 1)) : 0; /* so viel braucht pm, damit jeder Schuss etwas hinterlässt */
+const fitPm = g => { if (!g.pmh && pmNeed(g) > g.pm) g.pm = Math.min(PETS[g.pet].lim[1], pmNeed(g)); return g; };
 /* Teile je Treffer. Reicht der Platz nicht, bekommt jedes Geschoss weniger, aber mindestens eins */
 const petLitter = g => { const l = g.pet === 'schaum' ? g.pn : g.pn * PETS[g.pet].mul; return g.pet === 'sand' ? l : Math.max(1, Math.min(l, Math.floor(petMax(g) / (g.n * petShots(g))))); };
-function setPet(g, id) { g.pet = PETS[id] ? id : ''; if (id) Object.assign(g, PETS[id].def); }
+function setPet(g, id) { g.pet = PETS[id] ? id : ''; g.pmh = 0; if (id) Object.assign(g, PETS[id].def); }
 const PATS = [['streu', 'Zufällig'], ['facher', 'Fächer'], ['neben', 'Nebeneinander'], ['rund', 'Rundum']];
 const EFFS = [['', 'Ohne'], ['brand', 'Flammen'], ['blitz', 'Lähmung'], ['erde', 'Baut Erde']];
 const FORMS = [['kugel', 'Kugel'], ['strahl', 'Strahl'], ['pfeil', 'Pfeil'], ['rakete', 'Rakete'], ['stern', 'Stern'], ['ring', 'Ring'], ['klinge', 'Säge'], ['kristall', 'Kristall'], ['herz', 'Herz']];
@@ -38,7 +40,7 @@ const SNDS = [['mg', 'Knattern'], ['laser', 'Zapp'], ['schrot', 'Wumms'], ['plas
 const PALETTE = ['#ff5f45', '#ff9a3a', '#ffd257', '#b6e34a', '#4fd58a', '#35d6c3', '#5ab8ff', '#7a7dff', '#b277ff', '#ff6fc8', '#f6ebdc', '#8d8794'];
 
 function newGun(slot) {
-  const g = { v: 1, id: 'g' + uid().slice(1), name: 'Neue Waffe', slot: slot || 'main', pat: 'streu', stick: 0, eff: '', pet: '', form: 'kugel', c1: '#fff1c4', c2: '#ff9a3a', trail: '', look: 'feuer', snd: 'mg' };
+  const g = { v: 1, id: 'g' + uid().slice(1), name: 'Neue Waffe', slot: slot || 'main', pat: 'streu', stick: 0, eff: '', pet: '', pmh: 0, form: 'kugel', c1: '#fff1c4', c2: '#ff9a3a', trail: '', look: 'feuer', snd: 'mg' };
   for (const k in GSL) g[k] = GSL[k][5]; return g;
 }
 function fixGun(o) {
@@ -53,6 +55,7 @@ function fixGun(o) {
   for (const k of ['c1', 'c2']) if (/^#[0-9a-fA-F]{6}$/.test(o[k])) g[k] = o[k].toLowerCase();
   if (!Number.isFinite(o.iv) && o.rate > 0) g.iv = clamp(Math.round(100 / o.rate) / 100, GSL.iv[1], GSL.iv[2]); /* ältere Codes kannten Schüsse pro Sekunde */
   g.iv = Math.max(g.iv, Math.ceil(g.n * 1.25) / 100); /* höchstens 80 Geschosse je Sekunde */
+  if (o.pmh !== undefined) g.pmh = o.pmh ? 1 : 0; else if (g.pet) { if (g.pm === 1) g.pmh = 1; else fitPm(g); } /* ältere Waffen: früher hob das Spiel die Zahl heimlich an, jetzt steht sie am Regler. Eine 1 bleibt eine 1 */
   return g;
 }
 
@@ -78,9 +81,9 @@ function gunPower(g, q = 1) { /* q = Anteil des Schadens, der gelten soll */
 /* Beitrag der Wesen: wie viele gleichzeitig leben, was sie anrichten können und wie oft sie dazu kommen */
 function petPower(g, q, sec) {
   if (!g.pet) return 0; const P = PETS[g.pet], cap = petCap(g), rate = sec * petLitter(g), live = Math.min(cap, rate * g.pl), d = g.pd * q, tough = 0.75 + 0.25 * Math.min(2, g.ph / P.def.ph || 1), run = Math.pow(g.pv / (P.def.pv || g.pv), 0.15) * Math.pow(g.pr / (P.def.pr || g.pr), 0.12), big = Math.pow(g.pz / 100, 0.4);
-  /* Von vielen auf einmal kommt nur ein Teil durch: ab dem Knick a wächst die Wirkung nur noch mit der Potenz e */
-  const main = g.slot === 'main', bend = (x, a, e) => x > a ? a * Math.pow(x / a, e) : x;
-  const work = g.pet === 'turm' ? bend(live, 1.6, 0.25) * d / g.pt * Math.pow(g.pr / 290, 0.3) * tough : g.pet === 'krabbler' ? (main ? bend(Math.min(rate, cap / 4), 3, 0.45) : Math.min(rate, cap / 4)) * d * run * tough : g.pet === 'sand' ? bend(rate, 6, 0.15) * d : g.pet === 'schleim' ? Math.pow(live / 25, 0.1) * d * big : g.pet === 'schaum' ? (1 - Math.exp(-Math.min(cap, rate * g.pl * (1 + Math.pow(g.pl * g.pv / (20 * g.pz / 100), 1.5) / 3)) / 16)) * d * Math.pow(run, 0.8) : (g.pet === 'wucher' ? bend(live, 0.7, 0.4) : Math.pow(main ? bend(live, 5, 0.6) : bend(live, 2.2, 0.5), 0.95)) * d * run * tough * big;
+  /* Im simulierten Duell gemessen: Die Wirkung wächst fast gerade mit der Zahl. Was aus älteren Magazinen übrig ist, steht oft weit weg und zählt nur zum Teil (w) */
+  const main = g.slot === 'main', bend = (x, a, e) => x > a ? a * Math.pow(x / a, e) : x, crowd = w => { const b = Math.min(live, Math.max(petNeed(g), 2.2)); return b + (live - b) * (main ? 0.8 : w); };
+  const work = g.pet === 'turm' ? crowd(0.2) * d / g.pt * Math.pow(g.pr / 290, 0.3) * tough : g.pet === 'krabbler' ? (main ? bend(Math.min(rate, cap / 4), 3, 0.45) : Math.min(rate, cap / 4)) * d * run * tough : g.pet === 'sand' ? bend(rate, 6, 0.15) * d : g.pet === 'schleim' ? Math.pow(live / 25, 0.1) * d * big : g.pet === 'schaum' ? (1 - Math.exp(-Math.min(cap, rate * g.pl * (1 + Math.pow(g.pl * g.pv / (20 * g.pz / 100), 1.5) / 3)) / 16)) * d * Math.pow(run, 0.8) : (g.pet === 'wucher' ? Math.pow(Math.min(cap, main ? 8 : 3), 0.6) * Math.pow(g.pl / 7, 0.3) : Math.pow(crowd(0.5), g.pet === 'schwarm' && !main ? 0.87 : 1)) * d * run * tough * big;
   return work * P.val[main ? 1 : 0];
 }
 
@@ -137,7 +140,7 @@ const PRESETS = [
   ['Sandsack', { slot: 'spec', ammo: 3, iv: 0.45, rl: 6, dmg: 6, spd: 320, life: 2, g: 80, spread: 0, ex: 0, pet: 'sand', form: 'kugel', c1: '#e8cf9a', c2: '#d99a3a', trail: 'rauch', look: 'splitter', snd: 'wurf', size: 160, glow: 20 }],
   ['Wucherbohne', { slot: 'spec', ammo: 1, iv: 0.5, rl: 8, dmg: 4, spd: 300, life: 1.8, g: 80, spread: 0, ex: 0, pet: 'wucher', form: 'herz', c1: '#c8f0a0', c2: '#4fd58a', trail: 'licht', look: 'farbe', snd: 'wurf', size: 130 }]
 ];
-const preset = i => { const g = newGun(); if (PRESETS[i][1].pet) setPet(g, PRESETS[i][1].pet); Object.assign(g, PRESETS[i][1], { name: PRESETS[i][0] }); level100(g); return g; };
+const preset = i => { const g = newGun(); if (PRESETS[i][1].pet) setPet(g, PRESETS[i][1].pet); Object.assign(g, PRESETS[i][1], { name: PRESETS[i][0] }); fitPm(g); level100(g); return fitPm(g); };
 const GNAMES = [['Glut', 'Frost', 'Nacht', 'Funken', 'Donner', 'Sternen', 'Rost', 'Gift', 'Blitz', 'Schatten', 'Zucker', 'Kreisch', 'Mond', 'Dampf'], ['speier', 'nadel', 'peitsche', 'hammer', 'schleuder', 'beißer', 'regen', 'kreisel', 'wespe', 'faust', 'lanze', 'krach', 'spucker']];
 
 /* Zufällige Werte rund um eine Vorlage, danach auf Stärke 100 gebracht */
@@ -154,7 +157,7 @@ function rollGun(g, slot) {
   if (g.g > 60 && !g.stick) g.spd = Math.max(g.spd, 340); g.wave = Math.min(g.wave, Math.round(1900 / g.spd) * 5); /* sonst pendelt es am Gegner vorbei */
   if (!g.stick) g.life = Math.max(g.life, Math.min(3, Math.ceil(3400 / g.spd) / 10)); /* soll den Gegner auch erreichen */
   if (g.pat === 'facher' && g.n % 2 === 0) g.n++; /* sonst geht die Mitte des Fächers leer aus */
-  Object.assign(g, fixGun(g)); level100(g); rollLook(g); g.name = rollName();
+  g.pmh = 0; Object.assign(g, fixGun(g)); fitPm(g); level100(g); fitPm(g); rollLook(g); g.name = rollName();
 }
 const rollName = () => { const R = Math.random; return GNAMES[0][R() * GNAMES[0].length | 0] + GNAMES[1][R() * GNAMES[1].length | 0]; };
 function rollLook(g) {

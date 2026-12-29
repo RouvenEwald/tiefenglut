@@ -51,14 +51,14 @@ Object.assign(Game.prototype, {
     if (!h.stuck) { if (h.t < 0.05 && this.norm(h.x, h.y, k.r + 7) || this.toss(h, 0.9)) { h.stuck = true; h.st = h.t; h.vx = h.vy = 0; h.nest = h.id; h.end = this.t + h.life - h.t; h.cd = 0.15; } return; }
     if (w.solid(h.x, h.y)) { this.emit(['R', h.id]); return; }
     for (const s of this.ships) if (s.alive && s.team !== h.team && Math.hypot(s.x - h.x, s.y - h.y) < s.r + k.r * 0.8) { if (s.foam !== this.t) { s.foam = this.t; this.bite(h, s); } if (s.inv <= 0) this.goo(s, k); break; }
-    if ((h.cd -= DT) > 0 || this.jam) return;
+    if ((h.cd -= DT) > 0 || this.jam || h.life - h.t < 1.3) return;
     const key = h.kind + '/' + h.o, L = this.kin[key] || [], gap = k.r * 1.42, wait = gap / k.v; const N = this.nests(key, L), own = N.n[h.nest] || 1; const slow = wait * (1 + Math.sqrt(own) * 1.4); h.cd = slow * (0.6 + R() * 0.8); /* der Rand schiebt sich vor, je größer, desto gemächlicher */
     let free = this.num[key] < k.cap && (this.mass[h.o] || 0) < MASSMAX, victim = null;
     if (!free) { /* voll: Ein kleiner Schaum darf noch wachsen, dafür schrumpft der größte */
       const c = N.n, big = N.big; if (big === h.nest || c[h.nest] + 1 >= c[big]) { /* ausgewachsen: Er kriecht auf den Gegner zu, hinten fällt er zusammen */
         h.cd = 0.5 + R() * 0.6; const e = R() < 0.12 && this.prey(h); if (!e) return; const dh = Math.hypot(e.x - h.x, e.y - h.y); let far = dh + gap * 2;
-        for (const q of L) if (!q.dead && q !== h && q.nest === h.nest) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < dh - gap * 1.5) return; if (d > far) { far = d; victim = q; } } if (!victim) return;
-      } else for (const q of L) if (!q.dead && q.nest === big && (!victim || q.id > victim.id)) victim = q; if (!victim) return;
+        for (const q of L) if (!q.dead && q !== h && q.nest === h.nest && q.life - q.t > 1.3) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < dh - gap * 1.5) return; if (d > far) { far = d; victim = q; } } if (!victim) return;
+      } else for (const q of L) if (!q.dead && q.nest === big && q.life - q.t > 1.3 && (!victim || q.id > victim.id)) victim = q; if (!victim) return;
     }
     const o = this.prey(h), to = o && R() < 0.55 ? this.route(h, o) : null;
     for (let i = 0; i < 6; i++) {

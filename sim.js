@@ -11,7 +11,7 @@ const rnd = (v, f = 10) => Math.round(v * f) / f;
 /* So viele fliegende Geschosse und Wesen darf ein Spieler höchstens gleichzeitig haben */
 /* Felder, die erst später gefüllt werden. Von Anfang an angelegt rechnet der Browser bei vielen Objekten deutlich schneller */
 const LATER = { bt: undefined, bury: undefined, dead: undefined, dg: undefined, dir: undefined, end: undefined, g: undefined, gx: undefined, gy: undefined, hang: undefined, hit: undefined, hold: undefined, hold2: undefined, look: undefined, lx: undefined, ly: undefined, near: undefined, nest: undefined, nx: undefined, ny: undefined, off: undefined, old: undefined, ox: undefined, oy: undefined, p: undefined, pn: undefined, rest: undefined, rho: undefined, sent: undefined, slide: undefined, sq: undefined, st: undefined, still: undefined, tg: undefined, tr: undefined, turn: undefined, ux: undefined, uy: undefined, wv: undefined, born: undefined, far: undefined };
-const LIVE = 360, LIVEPETS = 240;
+const LIVE = 360, LIVEPETS = 320;
 
 class Game {
   /* cfg: {level, seed, mode:'duell'|'wellen', goal, bots, diff, players:[{id,name,ship,main,sp:[a,b]}]} */
@@ -89,6 +89,9 @@ class Game {
         const k = this.kinds[e[2]] || SHOTS[e[2]]; if (!k) break;
         this.shots.push({ id: e[1], k, kind: e[2], o: e[3], team: e[4], x: e[5], y: e[6], vx: e[7], vy: e[8], a: Math.atan2(e[8], e[7]), t: e[10] || 0, life: e[9] || k.life, stuck: false, hp: k.hp || 0, cd: 0, ph: e[1] * 1.7, ...LATER });
         this.count(this.shots[this.shots.length - 1], 1); break;
+      }
+      case 'M': { /* Ein ganzer Klecks auf einmal, einzeln gemeldet würde das andere Gerät nicht hinterherkommen */
+        const p = e[5]; for (let i = 0, id = e[1]; i + 4 < p.length; i += 5) this.apply(['S', id++, e[2], e[3], e[4], p[i] / 10, p[i + 1] / 10, p[i + 2], p[i + 3], p[i + 4] / 10]); break;
       }
       case 'X': { /* Explosion: x, y, Krater, Stil, Schuss */
         if (e[3] > 0) this.cut = this.world.carve(e[1], e[2], e[3]);

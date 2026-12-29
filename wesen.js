@@ -6,16 +6,30 @@
 Object.assign(Game.prototype, {
   /* Aussetzen am Einschlag. Jedes Geschoss setzt aus. Ist die Höchstzahl erreicht, weicht das älteste (eine Wurzel bleibt dann als Fels stehen) */
   hatch(h, x, y) {
-    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return; const have = this.num && this.num[kind + '/' + h.o] || 0; let free = Math.min(k.cap - have, k.mass ? MASSMAX - (this.mass && this.mass[h.o] || 0) : LIVEPETS - (this.pets && this.pets[h.o] || 0)); let own = free < k.litter ? this.shots.filter(q => q.k.pet && !q.k.mass === !k.mass && q.o === h.o) : [], mine = own.filter(q => q.kind === kind); if (!mine.length) mine.push(...own); if (k.pet === 'schaum') mine.sort((a, b) => (a.nest || 1e9) - (b.nest || 1e9) || b.id - a.id); else if (k.mass) { const S = this.ships.filter(s => s.alive && !s.bot), far = q => S.every(s => Math.abs(s.x - q.x) > 460 || Math.abs(s.y - q.y) > 300) ? 0 : 1; for (const q of mine) q.far = far(q); mine.sort((a, b) => a.far - b.far || a.id - b.id); } /* zuerst weicht, was niemand sieht */ if (k.mass && have < k.cap * 1.25) mine = mine.filter(q => q.life - q.t > 1.3); const fade = []; const wide = k.pet === 'schleim' ? k.r * 0.6 * Math.sqrt(k.litter) : 5;
+    const kind = h.kind + '*', k = this.kinds[kind], R = Math.random; if (!k || this.jam) return;
+    const have = this.num && this.num[kind + '/' + h.o] || 0, all = k.mass ? this.mass : this.pets, max = k.mass ? MASSMAX : LIVEPETS, fade = [], blob = [], wide = k.pet === 'schleim' ? k.r * 0.6 * Math.sqrt(k.litter) : 5;
+    let free = Math.min(k.cap - have, max - (all && all[h.o] || 0)), mine = [];
+    if (free < k.litter && k.pet !== 'sand') { /* es wird eng: Was weicht zuerst? */
+      const own = this.shots.filter(q => q.k.pet && !q.k.mass === !k.mass && q.o === h.o); mine = own.filter(q => q.kind === kind);
+      if (k.mass) { /* was schon wegschrumpft, zählt nicht mehr mit. Wird das zu viel, geht es sofort */
+        const old = mine.filter(q => q.life - q.t <= 1.3); mine = mine.filter(q => q.life - q.t > 1.3); free = Math.min(k.cap - mine.length, max - own.length + old.length);
+        for (const q of old.slice(0, Math.max(0, have + k.litter - Math.ceil(k.cap * 1.3)))) this.emit(['R', q.id]);
+      }
+      if (!mine.length) mine = own.filter(q => q.kind !== kind);
+      if (k.pet === 'schaum') mine.sort((a, b) => (a.nest || 1e9) - (b.nest || 1e9) || b.id - a.id);
+      else if (k.mass) { const S = this.ships.filter(s => s.alive && !s.bot), far = q => S.every(s => Math.abs(s.x - q.x) > 460 || Math.abs(s.y - q.y) > 300) ? 0 : 1; for (const q of mine) q.far = far(q); mine.sort((a, b) => a.far - b.far || a.id - b.id); } /* zuerst weicht, was niemand sieht */
+    }
     for (let i = 0; i < k.litter; i++) {
       if (free > 0) free--; else { const q = k.pet === 'sand' ? null : mine.shift();
         /* zu viele Körner unterwegs: Der Rest liegt sofort als Haufen da, damit jeder Treffer Sand hinterlässt */
-        if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(40, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); return; }
-        if (!q) break; if (k.mass && have < k.cap * 1.25) fade.push(q.id); else this.emit(['R', q.id]); }
+        if (k.pet === 'sand') { this.emit(['D', rnd(x), rnd(y), rnd(Math.min(40, 4.4 * k.z * Math.sqrt(k.litter - i) + 1))]); break; }
+        if (!q) break; if (k.mass) fade.push(q.id); else this.emit(['R', q.id]); }
       const drop = k.pet === 'schleim' || k.pet === 'sand', still = k.pet === 'turm' && !i, a = R() * 6.283, v = still ? 0 : k.pet === 'schleim' ? R() * 45 : k.pet === 'schaum' && !i ? 0 : (drop ? 30 + R() * 110 : 40 + R() * 80);
       let px = x + (drop ? (R() - 0.5) * 2 * wide : 0), py = y + (drop ? (R() - 0.5) * 2 * wide : 0); if (drop && this.world.solid(px, py)) { px = x; py = y; }
-      this.shoot(kind, h, px, py, Math.cos(a) * v, Math.sin(a) * v - (k.mass ? 0 : drop ? 30 : 20), k.life * (drop ? 0.75 + R() * 0.5 : 1));
+      const vx = Math.cos(a) * v, vy = Math.sin(a) * v - (k.mass ? 0 : drop ? 30 : 20), life = k.life * (drop ? 0.75 + R() * 0.5 : 1);
+      if (drop) blob.push(Math.round(px * 10), Math.round(py * 10), Math.round(vx), Math.round(vy), Math.round(life * 10)); else this.shoot(kind, h, px, py, vx, vy, life);
     }
+    if (blob.length) { this.emit(['M', this.uid, kind, h.o, h.team, blob]); this.uid += blob.length / 5; }
     if (fade.length) this.emit(['V', fade]); /* schrumpft weg, statt zu verschwinden */
   },
 
